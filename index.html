@@ -75,6 +75,17 @@
         .tab-btn.active { color: var(--accent); border-bottom: 3px solid var(--accent); }
         .auth-form { display: none; }
         .auth-form.active { display: block; }
+        .auth-password-control { position: relative; }
+        .auth-password-control input { padding-right: 88px; }
+        .auth-password-toggle {
+            position: absolute; top: calc(50% - 2px); right: 8px; transform: translateY(-50%);
+            min-height: 36px; padding: 6px 8px; border: 0; border-radius: 6px;
+            background: transparent; color: #1d4ed8; font: inherit; font-size: 13px;
+            font-weight: 600; cursor: pointer; touch-action: manipulation;
+        }
+        .auth-password-toggle:hover { background: rgba(59, 130, 246, 0.1); }
+        .auth-password-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+        body.dark-mode .auth-password-toggle { color: #93c5fd; }
         .dashboard-section { display: none; }
         .dashboard-section.active { display: block; }
         .dashboard-content { display: none; }
@@ -918,6 +929,16 @@
         if(msgConn) { msgConn.style.display = 'none'; msgConn.textContent = ''; }
         if(msgIns) { msgIns.style.display = 'none'; msgIns.textContent = ''; }
     }
+    window.basculerVisibiliteMotDePasse = function(champId, bouton) {
+        const champ = document.getElementById(champId);
+        if(!champ || !bouton) return;
+        const visible = champ.type === 'password';
+        const action = visible ? 'Masquer' : 'Afficher';
+        champ.type = visible ? 'text' : 'password';
+        bouton.textContent = action;
+        bouton.setAttribute('aria-label', action + ' ' + (bouton.getAttribute('data-password-label') || 'le mot de passe'));
+        bouton.setAttribute('aria-pressed', visible ? 'true' : 'false');
+    };
     (function initialiserThemeMGI() {
         try { if(localStorage.getItem('mgi-theme') === 'dark') document.body.classList.add('dark-mode'); } catch(e) {}
     })();
@@ -1128,8 +1149,11 @@
                 </div>
                 <label>Adresse E-mail</label>
                 <input type="text" id="in-email-conn" placeholder="votre@email.com">
-                <label>Mot de passe</label>
-                <input type="password" id="in-pass-conn" placeholder="••••••••">
+                <label for="in-pass-conn">Mot de passe</label>
+                <div class="auth-password-control">
+                    <input type="password" id="in-pass-conn" placeholder="••••••••" autocomplete="current-password">
+                    <button class="auth-password-toggle" type="button" onclick="basculerVisibiliteMotDePasse('in-pass-conn', this)" data-password-label="le mot de passe" aria-label="Afficher le mot de passe" aria-pressed="false">Afficher</button>
+                </div>
                 <button class="btn-main" onclick="connexionEmail()">Se connecter</button>
                 <p style="text-align:center; font-size: 13px; margin-top: 15px;">
                     <a href="javascript:void(0)" onclick="afficherResetMdp(); return false;" style="color: var(--accent); text-decoration: none;">Mot de passe oublié ?</a>
@@ -1141,10 +1165,16 @@
                 <div id="auth-message-ins"></div>
                 <label>Adresse E-mail</label>
                 <input type="text" id="in-email-ins" placeholder="votre@email.com">
-                <label>Mot de passe</label>
-                <input type="password" id="in-pass-ins" placeholder="Min. 6 caractères">
-                <label>Confirmer le mot de passe</label>
-                <input type="password" id="in-pass-ins2" placeholder="••••••••">
+                <label for="in-pass-ins">Mot de passe</label>
+                <div class="auth-password-control">
+                    <input type="password" id="in-pass-ins" placeholder="Min. 6 caractères" autocomplete="new-password">
+                    <button class="auth-password-toggle" type="button" onclick="basculerVisibiliteMotDePasse('in-pass-ins', this)" data-password-label="le mot de passe" aria-label="Afficher le mot de passe" aria-pressed="false">Afficher</button>
+                </div>
+                <label for="in-pass-ins2">Confirmer le mot de passe</label>
+                <div class="auth-password-control">
+                    <input type="password" id="in-pass-ins2" placeholder="••••••••" autocomplete="new-password">
+                    <button class="auth-password-toggle" type="button" onclick="basculerVisibiliteMotDePasse('in-pass-ins2', this)" data-password-label="la confirmation du mot de passe" aria-label="Afficher la confirmation du mot de passe" aria-pressed="false">Afficher</button>
+                </div>
                 <button class="btn-main btn-orange" onclick="inscriptionEmail()">Créer mon compte</button>
             </div>
         </div>
