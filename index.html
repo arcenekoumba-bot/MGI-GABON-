@@ -4439,7 +4439,7 @@
         window.afficherResetMdp = function() {
             const email = document.getElementById('in-email-conn').value.trim();
             if(!email) return afficherMessage('auth-message', 'Entrez votre email d\'abord.');
-            const lienRetour = 'https://arcenekoumba-bot.github.io/MGI-GABON-/';
+            const lienRetour = window.location.origin + window.location.pathname;
             const actionCodeSettings = {
                 url: lienRetour,
                 handleCodeInApp: false
