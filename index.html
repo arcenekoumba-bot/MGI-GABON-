@@ -1808,8 +1808,8 @@
 
                 <div id="box-loc-paiement" class="dashboard-content">
                     <div class="welcome-banner">
-                        <h2 style="margin:0;">Paiement du Loyer en Ligne (Airtel / Moov Money)</h2>
-                        <p style="margin:5px 0 0; opacity: 0.9;">Utilisez votre portefeuille Mobile Money gabonais pour solder votre terme actuel.</p>
+                        <h2 style="margin:0;">Demande de paiement de loyer (Airtel / Moov Money)</h2>
+                        <p style="margin:5px 0 0; opacity: 0.9;">MGI enregistre votre demande; le paiement se fait séparément auprès de votre opérateur.</p>
                     </div>
 
                     <div class="card" style="padding:15px;">
@@ -1825,20 +1825,20 @@
                         <div style="background:#f8fafc; border-radius:10px; padding:18px;">
                             <h4 id="loc-pay-mode-title" style="color:var(--primary); margin:0 0 14px;">Mode : Airtel Money</h4>
 
-                            <label>Numéro de Téléphone Gabonais (077 / 066 / etc.)</label>
+                            <label>Numéro Mobile Money à communiquer au bailleur (077 / 066 / etc.)</label>
                             <input type="tel" id="loc-pay-tel" placeholder="Ex: 077123456" style="margin-bottom:14px;">
 
                             <label>Montant à Payer (FCFA)</label>
                             <input type="number" id="loc-pay-montant" placeholder="Ex: 150000" style="margin-bottom:4px;">
                             <p style="font-size:12px; color:#64748b; margin:0 0 14px;">💡 Vous pouvez payer plus que le loyer mensuel pour couvrir plusieurs mois à l'avance.</p>
 
-                            <button class="btn-main btn-success full-width" onclick="declencherPaiementMobile()" style="padding:16px;">Déclencher l'autorisation de débit</button>
+                            <button class="btn-main btn-success full-width" onclick="declencherPaiementMobile()" style="padding:16px;">Enregistrer une demande de paiement</button>
 
                             <div id="loc-pay-confirm" style="display:none; margin-top:14px; background:#dcfce7; color:#166534; padding:14px; border-radius:8px; font-weight:600; text-align:center;"></div>
                         </div>
 
                         <div style="margin-top:18px; background:#fffbeb; border:1px solid #fcd34d; border-radius:8px; padding:12px 14px; font-size:13px; color:#78350f;">
-                            ⚠️ Démonstration : ce module simule l'autorisation de débit Mobile Money. L'intégration réelle avec Airtel Money et Moov Money sera connectée ultérieurement.
+                            ⚠️ MGI n’envoie actuellement aucun ordre de débit à Airtel ou Moov. Le bouton enregistre seulement une demande « En attente »; le paiement doit être effectué séparément par USSD et confirmé à part. Le numéro saisi est enregistré et visible au bailleur.
                         </div>
                     </div>
                 </div>
@@ -2858,20 +2858,29 @@
                 // (c'est exactement l'erreur que tu as rencontrée). Le PDF sera
                 // régénéré à la volée côté navigateur à chaque téléchargement.
 
-                // Archiver dans contrats (validé des deux côtés)
-                const contratFinalRef = await db.collection("contrats").add({
-                    locataire: utilisateurNom || contratData.locataire,
+                // Archiver les termes exacts de l'offre acceptée par le locataire.
+                // La création du contrat et la consommation de l'offre sont atomiques.
+                const contratFinalRef = db.collection("contrats").doc();
+                const batchValidation = db.batch();
+                batchValidation.set(contratFinalRef, {
+                    locataire: contratData.locataire || utilisateurNom,
                     locataireEmail: contratData.locataireEmail,
                     locataireUid: auth.currentUser.uid,
                     bailleur: contratData.bailleur,
                     bailleurEmail: contratData.bailleurEmail,
                     bailleurUid: contratData.bailleurUid,
                     adresse: contratData.adresse, lot: contratData.lot,
+                    immeuble: contratData.immeuble || '', surface: contratData.surface || '',
+                    pieces: contratData.pieces || '', accessoires: contratData.accessoires || '',
                     loyer: contratData.loyer || 0,
+                    caution: contratData.caution || 0,
                     duree: contratData.duree, effet: contratData.effet,
                     charges: contratData.charges || 0, echeance: contratData.echeance || '',
                     modePaiement: contratData.modePaiement || '', preavis: contratData.preavis || '',
                     conditions: contratData.conditions || '',
+                    civilite: contratData.civilite || '', naissance: contratData.naissance || '',
+                    nationalite: contratData.nationalite || '', lieuSig: contratData.lieuSig || '',
+                    dateSig: contratData.dateSig || '',
                     signatureBailleur: contratData.signatureBailleur,
                     signatureLocataire: sigLocataire,
                     dateSignature: dateValidation,
@@ -2882,23 +2891,34 @@
                     contratAttenteId: docId,
                     statut: 'valide'
                 });
+                batchValidation.delete(docRef);
+                await batchValidation.commit();
 
-                // Retirer de contratsEnAttente : suppression directe et fiable par identifiant.
-                await docRef.delete();
-
-                // Notifier le bailleur
-                await db.collection("documentsRecusBailleur").add({
-                    locataireNom: utilisateurNom || contratData.locataire, locataireEmail: contratData.locataireEmail,
-                    locataireUid: auth.currentUser.uid,
-                    bailleurEmail: contratData.bailleurEmail,
-                    contratId: contratFinalRef.id,
-                    typeDoc: 'Contrat signé', nomFichier: 'Contrat validé par les deux parties',
-                    dateEnvoi: dateValidation, statut: '✅ Validé', timestamp: new Date().toISOString(),
-                    creeLe: firebase.firestore.FieldValue.serverTimestamp()
-                });
+                // La notification est secondaire : son échec ne doit pas faire croire
+                // que le bail n'a pas été enregistré après le commit atomique.
+                let notificationErreur = false;
+                try {
+                    await db.collection("documentsRecusBailleur").add({
+                        locataireNom: utilisateurNom || contratData.locataire, locataireEmail: contratData.locataireEmail,
+                        locataireUid: auth.currentUser.uid,
+                        bailleurEmail: contratData.bailleurEmail,
+                        contratId: contratFinalRef.id,
+                        typeDoc: 'Contrat signé', nomFichier: 'Contrat validé par les deux parties',
+                        dateEnvoi: dateValidation, statut: '✅ Validé', timestamp: new Date().toISOString(),
+                        creeLe: firebase.firestore.FieldValue.serverTimestamp()
+                    });
+                } catch(notifErr) {
+                    notificationErreur = true;
+                    console.warn('Bail enregistré, mais notification du bailleur non envoyée :', notifErr);
+                }
 
                 const conf = document.getElementById('sig-cla-confirm-' + docId);
-                if(conf) { conf.style.display='block'; conf.innerHTML = '✅ Contrat validé le ' + dateValidation + ' — Il est maintenant actif dans vos documents !'; }
+                if(conf) {
+                    conf.style.display='block';
+                    conf.innerHTML = notificationErreur
+                        ? '✅ Contrat validé le ' + dateValidation + ' — Le bail est enregistré, mais la notification du bailleur n’a pas pu être envoyée.'
+                        : '✅ Contrat validé le ' + dateValidation + ' — Il est maintenant actif dans vos documents !';
+                }
             } catch(err) {
                 console.error('Erreur lors de la validation du contrat :', err);
                 if(btn) { btn.disabled = false; btn.innerText = '✅ Signer et valider le contrat'; }
@@ -3052,7 +3072,7 @@
             });
 
             conf.style.display = 'block';
-            conf.innerHTML = '✅ Autorisation de débit envoyée !<br><span style="font-weight:400; font-size:13px;">Composez ' + (mode === 'Airtel Money' ? '*150#' : '*855#') + ' sur votre téléphone pour confirmer le paiement de ' + montant.toLocaleString('fr-FR') + ' FCFA.</span>';
+            conf.innerHTML = '✅ Demande enregistrée dans MGI — aucun débit n’a été envoyé à l’opérateur.<br><span style="font-weight:400; font-size:13px;">Pour payer, composez ' + (mode === 'Airtel Money' ? '*150#' : '*855#') + ' sur votre téléphone et suivez les instructions de l’opérateur pour ' + montant.toLocaleString('fr-FR') + ' FCFA. MGI ne reçoit pas de confirmation automatique : le statut reste « En attente » jusqu’à vérification.</span>';
 
             document.getElementById('loc-pay-montant').value = '';
             document.getElementById('loc-pay-tel').value = '';
@@ -3431,7 +3451,9 @@
                 bailleur: utilisateurNom || bailleur, bailleurEmail: utilisateurEmail,
                 bailleurUid: auth.currentUser.uid,
                 adresse: adresse, lot: lot, loyer: parseInt(loyer || 0),
-                surface: surface, pieces: pieces, duree: duree, effet: effet,
+                immeuble: immeuble || '', surface: surface || '', pieces: pieces || '',
+                accessoires: accessoires || '', caution: parseInt(caution || 0),
+                duree: duree, effet: effet,
                 charges: parseInt(charges || 0), echeance: echeance, modePaiement: modePaiement,
                 preavis: preavis, conditions: conditions,
                 civilite: civilite, naissance: naissance, nationalite: nationalite,
