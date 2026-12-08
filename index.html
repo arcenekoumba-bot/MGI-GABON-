@@ -410,6 +410,10 @@
         .contact-role { font-size: 12px; color: #64748b; margin-top: 2px; }
         .contact-last-msg { font-size: 12px; color: #94a3b8; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .contact-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; }
+        .contact-card-multi { align-items: flex-start; cursor: default; }
+        .contact-logement-label { display: block; margin-top: 6px; color: #0f766e; font-size: 11px; font-weight: 600; }
+        .contact-logement-select { display: block; width: 100%; max-width: 310px; margin-top: 4px; padding: 7px 9px; border: 1px solid #99d8d3; border-radius: 9px; background: #f0fdfa; color: #134e4a; font: inherit; font-size: 12px; }
+        body.dark-mode .contact-logement-select { background: #14314f; border-color: #2e8f91; color: #d7fffb; }
         .badge-unread {
             background: #ef4444; color: #fff;
             border-radius: 10px; padding: 2px 7px;
@@ -4822,27 +4826,50 @@
                     const dernMsg = dernierMessage(c.email, c.nom, '');
                     const labelsLogements = [...new Set((c.logements || []).map(l => libelleLogement(l.adresse, l.lot)).filter(Boolean))];
                     const logementLabel = labelsLogements.length > 1 ? labelsLogements.length + ' logements' : (labelsLogements[0] || libelleLogement(c.adresse, c.lot));
-                    const card = document.createElement('button');
-                    card.type = 'button';
-                    card.className = 'contact-card';
+                    const logements = Array.isArray(c.logements) ? c.logements : [];
+                    const logementUnique = logements.length === 1 ? logements[0] : null;
+                    const card = document.createElement(logements.length > 1 ? 'div' : 'button');
+                    if(logements.length === 1) card.type = 'button';
+                    card.className = logements.length > 1 ? 'contact-card contact-card-multi' : 'contact-card';
                     card.dataset.contactKey = c.key;
-                    card.setAttribute('aria-label', 'Ouvrir la conversation avec ' + (c.nom || c.email));
+                    card.setAttribute('aria-label', logements.length > 1 ? 'Choisir le logement de ' + (c.nom || c.email) : 'Ouvrir la conversation avec ' + (c.nom || c.email));
                     const avClass = c.role === 'Bailleur' ? 'bailleur-av' : 'locataire-av';
                     const initiale = (c.nom || c.email || '?').trim().slice(0, 1).toUpperCase();
+                    const logementLabelHtml = logements.length === 1 && logementUnique
+                        ? `<div class="contact-logement-single">🏠 ${echapperHtmlMGI(libelleLogement(logementUnique.adresse, logementUnique.lot) || 'Logement principal')}</div>`
+                        : logements.length > 1
+                            ? `<label class="contact-logement-label">Logement concerné
+                                <select class="contact-logement-select" aria-label="Choisir le logement de ${echapperHtmlMGI(c.nom || c.email)}">
+                                    <option value="">Choisir un logement…</option>
+                                    ${logements.map(l => `<option value="${echapperHtmlMGI(l.key)}">${echapperHtmlMGI(libelleLogement(l.adresse, l.lot) || 'Logement principal')}</option>`).join('')}
+                                </select>
+                            </label>` : '';
                     card.innerHTML = `<div class="contact-avatar ${avClass}">
                         ${echapperHtmlMGI(initiale)}
                         <span class="status-dot ${online ? 'online' : 'offline'}"></span>
                     </div>
                     <div class="contact-info">
                         <div class="contact-name">${echapperHtmlMGI(c.nom || c.email)}</div>
-                        <div class="contact-role">${echapperHtmlMGI(c.role)}${logementLabel ? ' · ' + echapperHtmlMGI(logementLabel) : ''}</div>
+                        <div class="contact-role">${echapperHtmlMGI(c.role)}${logements.length > 1 ? ' · ' + logements.length + ' logements' : ''}</div>
+                        ${logementLabelHtml}
                         <div class="contact-last-msg">${echapperHtmlMGI(dernMsg.texte)}</div>
                     </div>
                     <div class="contact-meta">
                         ${dernMsg.ts ? `<span class="contact-time">${echapperHtmlMGI(dernMsg.ts)}</span>` : ''}
                         ${nonLus > 0 ? `<span class="badge-unread">${nonLus}</span>` : ''}
                     </div>`;
-                    card.addEventListener('click', () => window.ouvrirConvDepuisContact(c));
+                    if(logementUnique) {
+                        card.addEventListener('click', () => window.ouvrirConvDepuisContact({ ...c, ...logementUnique }));
+                    } else if(logements.length > 1) {
+                        const select = typeof card.querySelector === 'function' ? card.querySelector('.contact-logement-select') : null;
+                        if(select) select.addEventListener('click', event => event.stopPropagation());
+                        if(select) select.addEventListener('change', event => {
+                            const logement = logements.find(l => l.key === event.target.value);
+                            if(logement) window.ouvrirConvDepuisContact({ ...c, ...logement });
+                        });
+                    } else {
+                        card.addEventListener('click', () => window.ouvrirConvDepuisContact(c));
+                    }
                     div.appendChild(card);
                 });
             }
