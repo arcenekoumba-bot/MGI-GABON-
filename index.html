@@ -2128,8 +2128,23 @@
             const target = document.getElementById(tabId);
             if(target) target.style.display = 'block';
             document.querySelectorAll('.sidebar-link').forEach(b => b.classList.remove('active-nav'));
-            if (btn) btn.classList.add('active-nav');
-            if (window.innerWidth < 1024) toggleSidebar();
+            document.querySelectorAll('.mobile-bottom-link').forEach(b => {
+                b.classList.toggle('active-mobile', b.getAttribute('data-mobile-tab') === tabId);
+            });
+            if (btn && btn.classList.contains('sidebar-link')) {
+                btn.classList.add('active-nav');
+            } else {
+                const matchingLink = Array.from(document.querySelectorAll('.sidebar-link')).find(link =>
+                    (link.getAttribute('onclick') || '').indexOf("'" + tabId + "'") !== -1
+                );
+                if (matchingLink) matchingLink.classList.add('active-nav');
+            }
+            // Une navigation directe ne doit pas ouvrir le menu latéral.
+            // On le ferme uniquement s'il était déjà ouvert.
+            if (window.innerWidth < 1024) {
+                const sidebar = document.getElementById('app-sidebar');
+                if (sidebar && sidebar.classList.contains('open')) toggleSidebar();
+            }
         };
 
         // AUTH ACTIONS
