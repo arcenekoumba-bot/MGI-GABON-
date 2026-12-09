@@ -1652,7 +1652,7 @@
                                 Conversation avec : <span id="loc-selected-bailleur-name"></span>
                             </div>
                             <div id="loc-msg-logement-bar" style="display:none;background:#f0f9ff;border:1px solid #bae6fd;border-radius:8px;padding:10px 12px;margin-bottom:12px;">
-                                <label for="loc-msg-logement-select" style="display:block;margin:0 0 5px;font-size:12px;font-weight:700;color:#0369a1;">Logement associé à vos prochains messages</label>
+                                <label for="loc-msg-logement-select" style="display:block;margin:0 0 5px;font-size:12px;font-weight:700;color:#0369a1;">Contexte interne de la conversation</label>
                                 <select id="loc-msg-logement-select" onchange="changerLogementMessagerie(this.value)" style="width:100%;margin:0;padding:8px 10px;border-radius:6px;border:1px solid #93c5fd;font-size:13px;"></select>
                             </div>
                             <div id="loc-msg-thread" style="background: #f1f5f9; padding: 15px; border-radius: 8px; height: 350px; overflow-y: auto; margin-bottom: 15px;"></div>
@@ -3835,7 +3835,10 @@
                 if(!vus.has(key)) { vus.add(key); uniques.push({ key, adresse: c.adresse || '', lot: c.lot || '', bailleurEmail: c.bailleurEmail || '', bailleur: c.bailleur || '', contratId: c.id || c._id || '' }); }
             });
             if(uniques.length === 0) { bar.style.display = 'none'; return; }
-            bar.style.display = 'block';
+            // La conversation est portée par le bailleur, pas par chaque logement.
+            // Le premier contrat sert de contexte technique d'envoi sans exposer
+            // une longue liste de logements dans l'interface.
+            bar.style.display = 'none';
             sel.innerHTML = uniques.map(c => `<option value="${echapperHtmlMGI(c.key)}">${echapperHtmlMGI(libelleLogement(c.adresse, c.lot) || 'Logement principal')}${c.bailleur ? ' — ' + echapperHtmlMGI(c.bailleur) : ''}</option>`).join('');
             const precedent = window._logementMessagerieActif;
             window._logementsMessagerie = uniques;
@@ -4542,19 +4545,28 @@
             contrats.forEach(c => {
                 const email = (c.locataireEmail || '').trim();
                 const nom = (c.locataire || c.locataireNom || email || 'Locataire').trim();
-                const adresse = c.adresse || '';
-                const lot = c.lot || '';
-                const logementKey = cleLogement(adresse, lot);
-                const key = normaliserTexte(email || nom) + '|' + (logementKey || 'principal');
-                if(!map.has(key)) map.set(key, { nom, email, adresse, lot, logementKey, contratId: c.id || c._id || '' });
+                const key = normaliserTexte(email || nom);
+                if(!map.has(key)) map.set(key, { nom, email, contrats: [] });
+                map.get(key).contrats.push({
+                    adresse: c.adresse || '', lot: c.lot || '',
+                    logementKey: cleLogement(c.adresse, c.lot),
+                    contratId: c.id || c._id || ''
+                });
             });
             const locataires = [...map.values()];
             const valeurActuelle = sel.value;
             sel.innerHTML = '';
             sel.appendChild(new Option('-- Choisir un locataire --', ''));
             locataires.forEach(l => {
-                const val = JSON.stringify({ nom: l.nom, email: l.email, adresse: l.adresse, lot: l.lot, logementKey: l.logementKey, contratId: l.contratId });
-                sel.appendChild(new Option(l.nom + (l.email ? ' — ' + l.email : '') + (libelleLogement(l.adresse, l.lot) ? ' · ' + libelleLogement(l.adresse, l.lot) : ''), val));
+                const contexte = l.contrats[0] || {};
+                const val = JSON.stringify({
+                    nom: l.nom, email: l.email,
+                    adresse: contexte.adresse || '', lot: contexte.lot || '',
+                    logementKey: contexte.logementKey || '', contratId: contexte.contratId || '',
+                    logementsCount: l.contrats.length
+                });
+                const suffixe = l.contrats.length > 1 ? ' · ' + l.contrats.length + ' logements associés' : '';
+                sel.appendChild(new Option(l.nom + (l.email ? ' — ' + l.email : '') + suffixe, val));
             });
             if([...sel.options].some(o => o.value === valeurActuelle)) sel.value = valeurActuelle;
         }
@@ -4563,9 +4575,11 @@
             const sel = document.getElementById('bai-dest-select');
             if(!sel.value) return alert("Sélectionnez un locataire.");
             let nom, email, adresse = '', lot = '', logementKey = '', contratId = '';
+            let data = {};
             try {
-                const data = JSON.parse(sel.value);
-                nom = data.nom; email = data.email; adresse = data.adresse || ''; lot = data.lot || ''; logementKey = data.logementKey || cleLogement(adresse, lot); contratId = data.contratId || '';
+                data = JSON.parse(sel.value);
+                nom = data.nom; email = data.email; adresse = data.adresse || ''; lot = data.lot || '';
+                logementKey = data.logementKey || cleLogement(adresse, lot); contratId = data.contratId || '';
             } catch(e) {
                 nom = sel.value; email = '';
             }
@@ -4582,7 +4596,7 @@
                 confirmDiv.style.display = email ? 'block' : 'none';
                 confirmDiv.innerText = email ? '✅ ' + nom + ' — ' + email : '';
             }
-            document.getElementById('bai-selected-tenant-name').innerText = nom + (email ? ' (' + email + ')' : '') + (libelleLogement(adresse, lot) ? ' — ' + libelleLogement(adresse, lot) : '');
+            document.getElementById('bai-selected-tenant-name').innerText = nom + (email ? ' (' + email + ')' : '') + (data && data.logementsCount > 1 ? ' — ' + data.logementsCount + ' logements associés' : '');
             document.getElementById('bai-selected-tenant-header').style.display = 'block';
             // Charger messages filtrés par email ou nom
             const msgs = db._getStore('messages').filter(m =>
@@ -4847,18 +4861,14 @@
                     if(logements.length === 1) card.type = 'button';
                     card.className = logements.length > 1 ? 'contact-card contact-card-multi' : 'contact-card';
                     card.dataset.contactKey = c.key;
-                    card.setAttribute('aria-label', logements.length > 1 ? 'Choisir le logement de ' + (c.nom || c.email) : 'Ouvrir la conversation avec ' + (c.nom || c.email));
+                    card.setAttribute('aria-label', 'Ouvrir la conversation avec ' + (c.nom || c.email) + (logements.length > 1 ? ' — ' + logements.length + ' logements associés' : ''));
                     const avClass = c.role === 'Bailleur' ? 'bailleur-av' : 'locataire-av';
                     const initiale = (c.nom || c.email || '?').trim().slice(0, 1).toUpperCase();
-                    const logementLabelHtml = logements.length === 1 && logementUnique
-                        ? `<div class="contact-logement-single">🏠 ${echapperHtmlMGI(libelleLogement(logementUnique.adresse, logementUnique.lot) || 'Logement principal')}</div>`
-                        : logements.length > 1
-                            ? `<label class="contact-logement-label">Logement concerné
-                                <select class="contact-logement-select" aria-label="Choisir le logement de ${echapperHtmlMGI(c.nom || c.email)}">
-                                    <option value="">Choisir un logement…</option>
-                                    ${logements.map(l => `<option value="${echapperHtmlMGI(l.key)}">${echapperHtmlMGI(libelleLogement(l.adresse, l.lot) || 'Logement principal')}</option>`).join('')}
-                                </select>
-                            </label>` : '';
+                    const logementLabelHtml = logements.length > 1
+                        ? `<div class="contact-logement-single">🏠 ${logements.length} logements associés</div>`
+                        : logementUnique
+                            ? `<div class="contact-logement-single">🏠 ${echapperHtmlMGI(libelleLogement(logementUnique.adresse, logementUnique.lot) || 'Logement principal')}</div>`
+                            : '';
                     card.innerHTML = `<div class="contact-avatar ${avClass}">
                         ${echapperHtmlMGI(initiale)}
                         <span class="status-dot ${online ? 'online' : 'offline'}"></span>
@@ -4873,18 +4883,9 @@
                         ${dernMsg.ts ? `<span class="contact-time">${echapperHtmlMGI(dernMsg.ts)}</span>` : ''}
                         ${nonLus > 0 ? `<span class="badge-unread">${nonLus}</span>` : ''}
                     </div>`;
-                    if(logementUnique) {
-                        card.addEventListener('click', () => window.ouvrirConvDepuisContact({ ...c, ...logementUnique }));
-                    } else if(logements.length > 1) {
-                        const select = typeof card.querySelector === 'function' ? card.querySelector('.contact-logement-select') : null;
-                        if(select) select.addEventListener('click', event => event.stopPropagation());
-                        if(select) select.addEventListener('change', event => {
-                            const logement = logements.find(l => l.key === event.target.value);
-                            if(logement) window.ouvrirConvDepuisContact({ ...c, ...logement });
-                        });
-                    } else {
-                        card.addEventListener('click', () => window.ouvrirConvDepuisContact(c));
-                    }
+                    card.addEventListener('click', () => window.ouvrirConvDepuisContact(
+                        logementUnique ? { ...c, ...logementUnique } : c
+                    ));
                     div.appendChild(card);
                 });
             }
@@ -4905,12 +4906,15 @@
             const c = contactOrEmail && typeof contactOrEmail === 'object'
                 ? contactOrEmail
                 : { email: contactOrEmail, nom, role };
+            const contexteDefaut = (c.contratId || c.logementKey)
+                ? c
+                : ((c.contrats && c.contrats[0]) || (c.logements && c.logements[0]) || c);
             const email = String(c.email || '').trim();
             const nomContact = String(c.nom || email || 'Contact').trim();
-            const adresse = String(c.adresse || '').trim();
-            const lot = String(c.lot || '').trim();
-            const logementKey = c.logementKey || cleLogement(adresse, lot);
-            const contratId = String(c.contratId || '').trim();
+            const adresse = String(contexteDefaut.adresse || '').trim();
+            const lot = String(contexteDefaut.lot || '').trim();
+            const logementKey = contexteDefaut.logementKey || cleLogement(adresse, lot);
+            const contratId = String(contexteDefaut.contratId || '').trim();
             marquerCommeLus(email, nomContact, '');
             showTab('box-messagerie', null);
 
@@ -4939,7 +4943,7 @@
                 }
                 const entete = document.getElementById('bai-selected-tenant-name');
                 const blocEntete = document.getElementById('bai-selected-tenant-header');
-                if(entete) entete.textContent = nomContact + (email ? ' (' + email + ')' : '') + (c.logements && c.logements.length > 1 ? ' — fil commun à ' + c.logements.length + ' logements' : (libelleLogement(adresse, lot) ? ' — ' + libelleLogement(adresse, lot) : ''));
+                if(entete) entete.textContent = nomContact + (email ? ' (' + email + ')' : '') + (c.logements && c.logements.length > 1 ? ' — fil commun à ' + c.logements.length + ' logements' : '');
                 if(blocEntete) blocEntete.style.display = 'block';
                 afficherMessagesDepuisCache(utilisateurEmail, email, nomContact, 'bai-msg-thread', logementKey);
             } else {
@@ -4957,7 +4961,7 @@
                 }
                 const entete = document.getElementById('loc-selected-bailleur-name');
                 const blocEntete = document.getElementById('loc-selected-bailleur-header');
-                if(entete) entete.textContent = nomContact + (email ? ' (' + email + ')' : '') + (c.logements && c.logements.length > 1 ? ' — fil commun à ' + c.logements.length + ' logements; choisissez le logement pour répondre' : (libelleLogement(adresse, lot) ? ' — ' + libelleLogement(adresse, lot) : ''));
+                if(entete) entete.textContent = nomContact + (email ? ' (' + email + ')' : '') + (c.logements && c.logements.length > 1 ? ' — fil commun à ' + c.logements.length + ' logements' : '');
                 if(blocEntete) blocEntete.style.display = 'block';
                 if(typeof window._rendreMessagesLocataire === 'function') window._rendreMessagesLocataire();
                 else afficherMessagesDepuisCache(email, utilisateurEmail, utilisateurNom, 'loc-msg-thread', logementKey);
