@@ -1062,6 +1062,7 @@
         window._roleSelectionne = role;
     }
     function seDeconnecter() {
+        if(window._mgiNotifsBaiTimer) { clearInterval(window._mgiNotifsBaiTimer); window._mgiNotifsBaiTimer = null; }
         if(typeof window.seDeconnecter === 'function' && window.seDeconnecter !== seDeconnecter) {
             return window.seDeconnecter();
         }
@@ -1081,6 +1082,8 @@
         document.querySelectorAll('.dashboard-content').forEach(function(box) { box.style.display = 'none'; });
         var target = document.getElementById(tabId);
         if(target) target.style.display = 'block';
+        if(tabId === 'box-bai-notifications' && typeof initialiserNotificationsBailleur === 'function') initialiserNotificationsBailleur();
+        if(tabId === 'box-loc-notifications' && typeof initialiserNotificationsLocataire === 'function') initialiserNotificationsLocataire();
         document.querySelectorAll('.sidebar-link').forEach(function(b) { b.classList.remove('active-nav'); });
         document.querySelectorAll('.mobile-bottom-link').forEach(function(b) { b.classList.toggle('active-mobile', b.getAttribute('data-mobile-tab') === tabId); });
         if(btn && btn.classList.contains('sidebar-link')) {
@@ -1201,6 +1204,7 @@
                     <button class="sidebar-link" onclick="showTab('box-quittance', this)">📄 Générer Quittance</button>
                     <button class="sidebar-link" onclick="showTab('box-bail', this)">📜 Contrat de Bail <span id="badge-contrats-attente" style="display:none;background:#f59e0b;color:#fff;border-radius:10px;padding:1px 7px;font-size:11px;font-weight:700;margin-left:6px;">0</span></button>
                     <button class="sidebar-link" onclick="showTab('box-incident-admin', this)">🛠 Gestion Incidents</button>
+                    <button class="sidebar-link" onclick="showTab('box-bai-notifications', this)">🔔 Notifications <span id="badge-notifs-bai" style="display:none;background:#ef4444;color:#fff;border-radius:10px;padding:1px 7px;font-size:11px;font-weight:700;margin-left:6px;">0</span></button>
                     <button class="sidebar-link" onclick="showTab('box-bibliotheque', this)">📚 Bibliothèque Globale</button>
                     <button class="sidebar-link" onclick="showTab('box-bai-documents-personnels', this)">🔒 Mon Coffre-fort</button>
                     <button class="sidebar-link" onclick="showTab('box-contacts', this)">👥 Contacts <span id="badge-unread-bai" style="display:none;background:#ef4444;color:#fff;border-radius:10px;padding:1px 7px;font-size:11px;font-weight:700;margin-left:6px;">0</span></button>
@@ -1458,6 +1462,19 @@
                         </div>
                         <div id="incidents-liste">
                             <p style="color:#94a3b8; text-align:center; padding:30px 0;">Aucun incident signalé pour le moment.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ══ NOTIFICATIONS BAILLEUR ══ -->
+                <div id="box-bai-notifications" class="dashboard-content">
+                    <div class="card">
+                        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;flex-wrap:wrap;gap:10px;">
+                            <h3 class="sub-section-title" style="margin:0;">🔔 Mes Notifications</h3>
+                            <button onclick="marquerToutLuBai()" style="background:#f1f5f9;border:1px solid #e2e8f0;padding:7px 14px;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;touch-action:manipulation;color:#475569;">Tout marquer comme lu</button>
+                        </div>
+                        <div id="bai-notifs-liste">
+                            <p style="color:#94a3b8;text-align:center;padding:30px 0;">Aucune notification pour le moment.</p>
                         </div>
                     </div>
                 </div>
@@ -2083,7 +2100,7 @@
 
         // Pré-chargement des collections utilisées en lecture synchrone,
         // pour limiter le délai avant que les données réelles arrivent à l'écran.
-        ['contrats', 'paiements', 'messages', 'incidents', 'immeubles', 'contratsEnAttente'].forEach(function(c) {
+        ['contrats', 'paiements', 'messages', 'incidents', 'immeubles', 'contratsEnAttente', 'documentsLocataire', 'documentsRecusBailleur'].forEach(function(c) {
             db._ensureListening(c);
         });
 
@@ -2285,7 +2302,7 @@
             document.getElementById('admin-paiement').style.display = 'none';
             document.getElementById('filter-container').style.display = 'none';
             // Cacher les sections reservees au bailleur
-            var bailSections = ['box-quittance','box-bail','box-incident-admin','box-bibliotheque','box-bai-documents-personnels','admin-purge-container','box-contacts','box-analytique','box-multilogement'];
+            var bailSections = ['box-quittance','box-bail','box-incident-admin','box-bai-notifications','box-bibliotheque','box-bai-documents-personnels','admin-purge-container','box-contacts','box-analytique','box-multilogement'];
             bailSections.forEach(function(id) {
                 var el = document.getElementById(id);
                 if(el) el.style.display = 'none';
@@ -2328,6 +2345,9 @@
                 setTimeout(afficherContacts, 500);
                 marquerEnLigne();
                 ecouterMessagesBailleur();
+                initialiserNotificationsBailleur();
+                if(window._mgiNotifsBaiTimer) clearInterval(window._mgiNotifsBaiTimer);
+                window._mgiNotifsBaiTimer = setInterval(initialiserNotificationsBailleur, 15000);
                 chargerOptionsFiltre();
                 actualiserSelectsLocataires();
                 mettreAJourDestSelect();
@@ -5558,32 +5578,118 @@
             div.innerHTML = html;
         }
 
+        function initialiserNotificationsBailleur() {
+            const email = normaliserTexte(utilisateurEmail);
+            const evenements = [];
+            const dateEvent = d => d.dateEmission || d.dateEnvoi || d.dateSoumission || d.dateSignature || d.timestampClient || d.timestamp || d.date || '';
+            const ajouter = (cle, icon, titre, desc, date, couleur, border) => evenements.push({cle, icon, titre, desc, date: date || '—', couleur, border});
+            const contratsAttente = db._getStore('contratsEnAttente').filter(c => normaliserTexte(c.bailleurEmail) === email);
+            contratsAttente.forEach(c => ajouter(
+                'contrat-envoye-' + (c.id || c._docId || c.reference || dateEvent(c)), '📋',
+                'Contrat envoyé — signature attendue',
+                `Le contrat destiné à ${c.locataire || c.locataireEmail || 'un locataire'} est en attente de signature.`,
+                dateEvent(c), '#fffbeb', '#f59e0b'
+            ));
+            db._getStore('contrats').filter(c => normaliserTexte(c.bailleurEmail) === email).forEach(c => {
+                const date = c.dateSignature || c.dateSignatureISO || dateEvent(c);
+                ajouter('contrat-signe-' + (c.id || c.reference || date), '✍️', 'Contrat signé',
+                    `Le contrat de ${c.locataire || c.locataireEmail || 'votre locataire'} est signé et actif.`,
+                    date, '#f0fdf4', '#86efac');
+            });
+            db._getStore('incidents').filter(i => normaliserTexte(i.bailleurEmail) === email).forEach(i => {
+                const date = dateEvent(i);
+                ajouter('incident-' + (i.id || date), '🛠', 'Incident signalé ou mis à jour',
+                    `${i.element || i.description || 'Un incident'} — statut : ${i.statut || 'à traiter'}.`,
+                    date, '#fef3c7', '#fde68a');
+            });
+            db._getStore('documentsRecusBailleur').filter(d => normaliserTexte(d.bailleurEmail) === email).forEach(d => {
+                const date = dateEvent(d);
+                ajouter('document-recu-' + (d.id || date), '📎', 'Document reçu du locataire',
+                    `${d.nomFichier || d.typeDoc || 'Un document'} a été transmis par ${d.locataireNom || d.locataireEmail || 'un locataire'}.`,
+                    date, '#eef2ff', '#c7d2fe');
+            });
+            db._getStore('messages').filter(m => normaliserTexte(m.bailleurEmail) === email && normaliserTexte(m.destinataire) === 'bailleur').forEach(m => {
+                const date = dateEvent(m);
+                ajouter('message-' + (m.id || date), '💬', 'Nouveau message',
+                    `${m.auteur || m.locataireNom || 'Un locataire'} : ${m.texte || 'Message reçu'}`,
+                    date, '#dbeafe', '#93c5fd');
+            });
+            evenements.sort((a,b) => String(b.date).localeCompare(String(a.date)));
+            const lus = JSON.parse(localStorage.getItem('mgi_notifs_bai_lus_' + utilisateurEmail) || '{}');
+            const div = document.getElementById('bai-notifs-liste');
+            if(!div) return;
+            let nbNonLus = 0;
+            if(evenements.length === 0) {
+                div.innerHTML = '<p style="color:#94a3b8;text-align:center;padding:30px 0;">Aucune notification pour le moment.</p>';
+            } else {
+                div.innerHTML = evenements.map(n => {
+                    const lu = !!lus[n.cle];
+                    if(!lu) nbNonLus++;
+                    return `<div onclick="marquerNotifBaiLue('${echapperHtmlMGI(n.cle)}')" style="display:flex;gap:12px;background:${n.couleur};border:1px solid ${n.border};border-radius:10px;padding:14px;margin-bottom:8px;cursor:pointer;position:relative;touch-action:manipulation;">
+                        ${!lu ? '<span style="position:absolute;top:10px;right:12px;width:9px;height:9px;background:#ef4444;border-radius:50%;"></span>' : ''}
+                        <span style="font-size:22px;flex-shrink:0;">${n.icon}</span>
+                        <div style="flex:1;"><div style="font-weight:700;color:#1e293b;font-size:14px;">${echapperHtmlMGI(n.titre)}</div><div style="font-size:13px;color:#64748b;margin-top:3px;">${echapperHtmlMGI(n.desc)}</div><div style="font-size:11px;color:#94a3b8;margin-top:5px;">${echapperHtmlMGI(n.date)}</div></div>
+                    </div>`;
+                }).join('');
+            }
+            const badge = document.getElementById('badge-notifs-bai');
+            if(badge) { badge.style.display = nbNonLus > 0 ? 'inline-block' : 'none'; badge.innerText = nbNonLus; }
+        }
+
+        window.marquerNotifBaiLue = function(cle) {
+            const lus = JSON.parse(localStorage.getItem('mgi_notifs_bai_lus_' + utilisateurEmail) || '{}');
+            lus[cle] = true;
+            localStorage.setItem('mgi_notifs_bai_lus_' + utilisateurEmail, JSON.stringify(lus));
+            initialiserNotificationsBailleur();
+        };
+
+        window.marquerToutLuBai = function() {
+            const email = normaliserTexte(utilisateurEmail);
+            const lus = JSON.parse(localStorage.getItem('mgi_notifs_bai_lus_' + utilisateurEmail) || '{}');
+            ['contratsEnAttente','contrats','incidents','documentsRecusBailleur','messages'].forEach(collection => {
+                db._getStore(collection).filter(d => normaliserTexte(d.bailleurEmail) === email).forEach(d => {
+                    const date = d.dateEmission || d.dateEnvoi || d.dateSoumission || d.dateSignature || d.timestampClient || d.timestamp || d.date || '';
+                    const prefix = collection === 'contratsEnAttente' ? 'contrat-envoye-' : collection === 'contrats' ? 'contrat-signe-' : collection === 'incidents' ? 'incident-' : collection === 'documentsRecusBailleur' ? 'document-recu-' : 'message-';
+                    lus[prefix + (d.id || d._docId || d.reference || date)] = true;
+                });
+            });
+            localStorage.setItem('mgi_notifs_bai_lus_' + utilisateurEmail, JSON.stringify(lus));
+            initialiserNotificationsBailleur();
+        };
+
         function initialiserNotificationsLocataire() {
             const nomNormLoc = normaliserTexte(utilisateurNom);
             const docs = db._getStore('documentsLocataire').filter(d =>
                 (utilisateurEmail && d.locataireEmail && normaliserTexte(d.locataireEmail) === normaliserTexte(utilisateurEmail)) ||
                 normaliserTexte(d.locataire) === nomNormLoc
             ).sort((a,b) => (b.dateEmission||'').localeCompare(a.dateEmission||''));
+            const messagesLoc = db._getStore('messages').filter(m =>
+                normaliserTexte(m.locataireEmail) === normaliserTexte(utilisateurEmail) &&
+                normaliserTexte(m.destinataire) === 'locataire'
+            ).map(m => Object.assign({}, m, { type:'message', dateEmission:m.timestampClient || m.timestamp || '', element:m.texte || 'Message reçu', _notifId:m.id }));
+            const notifications = docs.concat(messagesLoc).sort((a,b) => String(b.dateEmission||'').localeCompare(String(a.dateEmission||'')));
 
             const lus = JSON.parse(localStorage.getItem('mgi_notifs_lus_' + utilisateurEmail) || '{}');
             const div = document.getElementById('loc-notifs-liste');
             if(!div) return;
 
-            if(docs.length === 0) {
+            if(notifications.length === 0) {
                 div.innerHTML = '<p style="color:#94a3b8;text-align:center;padding:30px 0;">Aucune notification pour le moment.</p>';
                 return;
             }
 
             let nbNonLus = 0;
-            div.innerHTML = docs.map(d => {
-                const cle = d.type + '_' + d.dateEmission + '_' + (d.mois||d.element||'');
+            div.innerHTML = notifications.map(d => {
+                const cle = d._notifId ? 'message_' + d._notifId : d.type + '_' + d.dateEmission + '_' + (d.mois||d.element||'');
                 const lu = lus[cle];
                 if(!lu) nbNonLus++;
                 const config = {
                     quittance: { icon:'🧾', titre:'Quittance reçue', couleur:'#dcfce7', border:'#86efac', desc:`Quittance de ${(d.montant||0).toLocaleString('fr-FR')} FCFA pour ${d.mois||'—'}` },
                     contrat: { icon:'📋', titre:'Contrat de bail disponible', couleur:'#dbeafe', border:'#93c5fd', desc:`Bail pour ${d.adresse||'—'} — ${(d.loyer||0).toLocaleString('fr-FR')} FCFA/mois` },
                     statut_incident: { icon:'🛠', titre:'Incident mis à jour', couleur:'#fef3c7', border:'#fde68a', desc:`"${d.element||'Incident'}" est maintenant : ${d.statut||'—'}` },
-                    signature_locataire: { icon:'✍️', titre:'Signature enregistrée', couleur:'#f0fdf4', border:'#86efac', desc:'Votre signature a été transmise au bailleur.' }
+                    signature_locataire: { icon:'✍️', titre:'Signature enregistrée', couleur:'#f0fdf4', border:'#86efac', desc:'Votre signature a été transmise au bailleur.' },
+                    message: { icon:'💬', titre:'Nouveau message', couleur:'#dbeafe', border:'#93c5fd', desc:`${d.auteur || 'Votre bailleur'} : ${d.element || 'Message reçu'}` },
+                    document_partage: { icon:'📎', titre:'Document partagé', couleur:'#eef2ff', border:'#c7d2fe', desc:d.nomFichier || d.element || 'Un document a été partagé avec vous.' }
                 }[d.type] || { icon:'🔔', titre:'Notification', couleur:'#f8fafc', border:'#e2e8f0', desc:d.type||'' };
 
                 return `<div onclick="marquerNotifLue('${cle}')" style="display:flex;gap:12px;background:${config.couleur};border:1px solid ${config.border};border-radius:10px;padding:14px;margin-bottom:8px;cursor:pointer;position:relative;touch-action:manipulation;">
@@ -5617,6 +5723,7 @@
             );
             const lus = JSON.parse(localStorage.getItem('mgi_notifs_lus_' + utilisateurEmail) || '{}');
             docs.forEach(d => { lus[d.type+'_'+d.dateEmission+'_'+(d.mois||d.element||'')] = true; });
+            db._getStore('messages').filter(m => normaliserTexte(m.locataireEmail) === normaliserTexte(utilisateurEmail) && normaliserTexte(m.destinataire) === 'locataire').forEach(m => { lus['message_' + m.id] = true; });
             localStorage.setItem('mgi_notifs_lus_' + utilisateurEmail, JSON.stringify(lus));
             initialiserNotificationsLocataire();
         };
