@@ -8,6 +8,7 @@
   const CONFIG = window.MGI_SUPABASE_CONFIG || {};
   const MAX_BYTES = 5 * 1024 * 1024;
   const ALLOWED_TYPES = new Set(['application/pdf', 'image/jpeg', 'image/png']);
+  let uploadInProgress = false;
 
   function requireConfig() {
     if (!CONFIG.functionUrl) {
@@ -58,13 +59,21 @@
     form.append('body', JSON.stringify(body || {}));
     if (file) form.append('file', file, file.name);
 
-    const response = await fetch(CONFIG.functionUrl, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
-      body: form
-    });
+    let response;
+    try {
+      response = await fetch(CONFIG.functionUrl, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        body: form
+      });
+    } catch (error) {
+      console.error('MGI Storage network error:', error);
+      throw new Error('Connexion instable pendant le transfert. Vérifiez votre réseau puis réessayez. Si le transfert a été interrompu, vérifiez d’abord que le document n’apparaît pas déjà dans votre coffre-fort.');
+    }
     const result = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(result.error || `Erreur de stockage (${response.status}).`);
+    if (!response.ok) throw new Error(result.error || (response.status >= 500
+      ? 'Le stockage est momentanément indisponible. Attendez quelques instants avant de réessayer.'
+      : `Erreur de stockage (${response.status}).`));
     return result;
   }
 
@@ -73,14 +82,20 @@
     ALLOWED_TYPES,
     pathFor,
     async upload({ uid, category, documentId, file }) {
+      if (uploadInProgress) throw new Error('Un transfert est déjà en cours. Attendez sa fin avant d’envoyer un autre document.');
       validateFile(file);
       const path = pathFor(uid, category, documentId, file.name);
-      return call('upload', {
-        path,
-        mimeType: file.type,
-        size: file.size,
-        originalName: file.name
-      }, file);
+      uploadInProgress = true;
+      try {
+        return await call('upload', {
+          path,
+          mimeType: file.type,
+          size: file.size,
+          originalName: file.name
+        }, file);
+      } finally {
+        uploadInProgress = false;
+      }
     },
     async signedUrl(path, expiresIn = 300) {
       if (!String(path || '').startsWith('users/')) throw new Error('Chemin de fichier invalide.');
