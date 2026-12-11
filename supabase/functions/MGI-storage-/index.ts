@@ -40,9 +40,43 @@ type AuthenticatedUser = {
 };
 
 class HttpError extends Error {
-  constructor(public status: number, message: string) {
+  public status: number;
+  constructor(status: number, message: string) {
     super(message);
+    // Supabase Storage can return status 0 on gateway/network timeouts.
+    // A Response must always use a valid HTTP status.
+    this.status = Number.isInteger(status) && status >= 400 && status <= 599 ? status : 500;
   }
+}
+
+function isTransientStorageError(error: unknown): boolean {
+  const value = error as { status?: number; statusCode?: string | number; message?: string };
+  const status = Number(value?.statusCode ?? value?.status);
+  return [0, 408, 425, 429, 500, 502, 503, 504, 544].includes(status)
+    || /timeout|timed out|temporar|connection|network/i.test(String(value?.message || ''));
+}
+
+async function uploadWithRetry(
+  storage: ReturnType<typeof getStorage>,
+  path: string,
+  file: File,
+  mimeType: string,
+) {
+  // The object path is tied to a single Firestore document ID. Retrying with
+  // upsert=true makes a timeout retry idempotent instead of creating duplicates.
+  let result = await storage.upload(path, file, { contentType: mimeType, upsert: false });
+  if (!result.error) return result;
+
+  if (!isTransientStorageError(result.error)) {
+    throw new HttpError(400, result.error.message || 'Échec du téléversement.');
+  }
+
+  await new Promise((resolve) => setTimeout(resolve, 1200));
+  result = await storage.upload(path, file, { contentType: mimeType, upsert: true });
+  if (!result.error) return result;
+
+  console.error('MGI Storage upload retry failed:', result.error);
+  throw new HttpError(503, 'Le stockage répond trop lentement. Votre document n’a pas reçu de confirmation. Attendez quelques instants avant de réessayer.');
 }
 
 function json(data: unknown, status = 200, origin: string | null = null): Response {
@@ -222,9 +256,8 @@ Deno.serve(async (req: Request) => {
       if (file.size <= 0 || file.size > MAX_BYTES) throw new HttpError(400, 'Fichier trop volumineux (5 Mo maximum).');
       const mimeType = await sniffMimeType(file);
       if (file.type && file.type !== mimeType) throw new HttpError(400, 'Le type MIME déclaré ne correspond pas au contenu du fichier.');
-      const { error } = await storage.upload(path, file, { contentType: mimeType, upsert: false });
-      if (error) throw new HttpError(400, error.message);
-      return json({ ok: true, path, size: file.size, mimeType }, origin);
+      await uploadWithRetry(storage, path, file, mimeType);
+      return json({ ok: true, path, size: file.size, mimeType }, 200, origin);
     }
 
     if (action === 'signedUrl') {
