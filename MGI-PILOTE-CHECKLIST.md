@@ -104,6 +104,12 @@ Pour chaque anomalie, noter :
 
 ## Notifications et horodatage
 
+- [ ] Déployer les Cloud Functions après activation du projet Firebase compatible avec Functions.
+- [ ] Envoyer un contrat, un message, une quittance, un incident et un document partagé.
+- [ ] Vérifier qu’une notification est créée une seule fois dans `notifications`.
+- [ ] Ouvrir le même compte sur téléphone et ordinateur et vérifier la même liste.
+- [ ] Marquer une notification comme lue sur un appareil et vérifier le changement sur l’autre.
+- [ ] Vérifier qu’un compte tiers ne peut ni lire ni modifier les notifications d’un autre compte.
 - [ ] Toucher l'écran une fois avant le test sonore pour autoriser le bip mobile.
 - [ ] Recevoir un message lorsque l'application est ouverte et vérifier l'alerte visuelle.
 - [ ] Vérifier la vibration si elle est autorisée sur le téléphone.

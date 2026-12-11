@@ -10,6 +10,7 @@ Ce document décrit le lot de sécurité préparé dans le dépôt. La présence
 - Les fichiers personnels doivent être rangés sous l’UID du propriétaire et leur chemin est vérifié dans les règles et dans la fonction Supabase.
 - Le partage d’un fichier exige un document reçu, le bon bailleur, le bon locataire, le chemin du fichier associé à l’identifiant du document et un contrat actif cohérent. Les URL signées restent temporaires.
 - Le serveur vérifie la signature du jeton Firebase, l’e-mail vérifié, la taille réelle et la signature binaire du fichier PDF/JPEG/PNG. Aucun secret de service n’est ajouté au dépôt.
+- Les notifications multi-appareils sont créées par Cloud Functions dans `notifications`; le navigateur peut les lire et modifier uniquement les champs `lu` et `dateLecture` de son propre UID.
 - Une demande Mobile Money n’est plus enregistrée comme un loyer payé : son état initial devient « En attente » jusqu’à une confirmation réelle.
 - Des tests automatisés des règles peuvent être exécutés sur le seul émulateur Firebase.
 
@@ -24,7 +25,7 @@ Si les comptes déjà créés n’ont pas vérifié leur adresse, l’applicatio
 ## Contrôles encore requis avant le grand public
 
 1. Réaliser et valider la migration sur une copie de sauvegarde, puis tester les comptes bailleur/locataire sur un environnement pilote.
-2. Déployer séparément les règles Firestore et la fonction Supabase après revue ; vérifier les secrets serveur depuis le tableau de bord Supabase, jamais dans le dépôt.
+2. Déployer séparément les règles Firestore, les Cloud Functions et la fonction Supabase après revue ; vérifier les secrets serveur depuis les tableaux de bord Firebase/Supabase, jamais dans le dépôt. Le déploiement Cloud Functions peut nécessiter le forfait Blaze.
 3. Tester inscription, vérification e-mail, connexion, contrat signé, messages, incidents, quittances, téléversement, partage expiré et accès refusé à un tiers.
 4. Le rôle est actuellement choisi par l’utilisateur à l’inscription : ne pas l’utiliser comme preuve d’identité ni comme rôle administrateur. Prévoir une procédure de contrôle des bailleurs si le service doit inspirer une confiance publique.
 5. Le parcours Mobile Money demande à l’utilisateur de confirmer par USSD ; il ne constitue pas une preuve automatisée de paiement. Ne pas annoncer un paiement comme encaissé sans confirmation opérateur ou validation manuelle.

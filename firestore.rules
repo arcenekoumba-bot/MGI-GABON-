@@ -89,6 +89,22 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    match /notifications/{notificationId} {
+      // Les notifications sont créées par Cloud Functions avec Admin SDK.
+      // Le navigateur peut uniquement lire ses notifications et modifier leur état lu.
+      allow read: if signedIn()
+        && resource.data.uidDestinataire == myUid();
+      allow create: if false;
+      allow update: if signedIn()
+        && resource.data.uidDestinataire == myUid()
+        && request.resource.data.uidDestinataire == resource.data.uidDestinataire
+        && request.resource.data.diff(resource.data).affectedKeys()
+           .hasOnly(['lu', 'dateLecture'])
+        && request.resource.data.lu == true;
+      allow delete: if signedIn()
+        && resource.data.uidDestinataire == myUid();
+    }
+
     match /messages/{messageId} {
       allow read: if canReadPair(resource.data);
       allow create: if signedIn()

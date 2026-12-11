@@ -1063,6 +1063,7 @@
     }
     function seDeconnecter() {
         if(window._mgiNotifsBaiTimer) { clearInterval(window._mgiNotifsBaiTimer); window._mgiNotifsBaiTimer = null; }
+        if(typeof arreterEcouteNotificationsFirestore === 'function') arreterEcouteNotificationsFirestore();
         if(typeof window.seDeconnecter === 'function' && window.seDeconnecter !== seDeconnecter) {
             return window.seDeconnecter();
         }
@@ -1082,8 +1083,7 @@
         document.querySelectorAll('.dashboard-content').forEach(function(box) { box.style.display = 'none'; });
         var target = document.getElementById(tabId);
         if(target) target.style.display = 'block';
-        if(tabId === 'box-bai-notifications' && typeof initialiserNotificationsBailleur === 'function') initialiserNotificationsBailleur();
-        if(tabId === 'box-loc-notifications' && typeof initialiserNotificationsLocataire === 'function') initialiserNotificationsLocataire();
+        if((tabId === 'box-bai-notifications' || tabId === 'box-loc-notifications') && typeof afficherNotificationsFirestore === 'function') afficherNotificationsFirestore(_notificationsFirestoreCache);
         document.querySelectorAll('.sidebar-link').forEach(function(b) { b.classList.remove('active-nav'); });
         document.querySelectorAll('.mobile-bottom-link').forEach(function(b) { b.classList.toggle('active-mobile', b.getAttribute('data-mobile-tab') === tabId); });
         if(btn && btn.classList.contains('sidebar-link')) {
@@ -1471,7 +1471,7 @@
                     <div class="card">
                         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;flex-wrap:wrap;gap:10px;">
                             <h3 class="sub-section-title" style="margin:0;">🔔 Mes Notifications</h3>
-                            <button onclick="marquerToutLuBai()" style="background:#f1f5f9;border:1px solid #e2e8f0;padding:7px 14px;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;touch-action:manipulation;color:#475569;">Tout marquer comme lu</button>
+                            <button onclick="marquerToutesNotificationsLuesFirestore()" style="background:#f1f5f9;border:1px solid #e2e8f0;padding:7px 14px;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;touch-action:manipulation;color:#475569;">Tout marquer comme lu</button>
                         </div>
                         <div id="bai-notifs-liste">
                             <p style="color:#94a3b8;text-align:center;padding:30px 0;">Aucune notification pour le moment.</p>
@@ -1809,7 +1809,7 @@
                     <div class="card">
                         <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:16px; flex-wrap:wrap; gap:10px;">
                             <h3 class="sub-section-title" style="margin:0;">🔔 Mes Notifications</h3>
-                            <button onclick="marquerToutLuLoc()" style="background:#f1f5f9;border:1px solid #e2e8f0;padding:7px 14px;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;touch-action:manipulation;color:#475569;">Tout marquer comme lu</button>
+                            <button onclick="marquerToutesNotificationsLuesFirestore()" style="background:#f1f5f9;border:1px solid #e2e8f0;padding:7px 14px;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;touch-action:manipulation;color:#475569;">Tout marquer comme lu</button>
                         </div>
                         <div id="loc-notifs-liste">
                             <p style="color:#94a3b8; text-align:center; padding:30px 0;">Aucune notification pour le moment.</p>
@@ -1994,6 +1994,8 @@
         // Sinon _ensureListening() lit une variable let encore dans sa zone morte
         // temporelle et interrompt l'exécution du script avant onAuthStateChanged.
         let utilisateurEmail = "";
+        let _notificationsUnsubscribe = null;
+        let _notificationsFirestoreCache = [];
         db._cache = {};
         db._cacheReady = {};
         db._cacheListenersStarted = {};
@@ -2301,6 +2303,7 @@
             document.getElementById('loc-msg-ui').style.display = 'none';
             document.getElementById('admin-paiement').style.display = 'none';
             document.getElementById('filter-container').style.display = 'none';
+            ecouterNotificationsFirestore();
             // Cacher les sections reservees au bailleur
             var bailSections = ['box-quittance','box-bail','box-incident-admin','box-bai-notifications','box-bibliotheque','box-bai-documents-personnels','admin-purge-container','box-contacts','box-analytique','box-multilogement'];
             bailSections.forEach(function(id) {
@@ -2327,7 +2330,6 @@
                 marquerEnLigne();
                 setTimeout(() => {
                     initialiserDashboardLocataire();
-                    initialiserNotificationsLocataire();
                     document.querySelectorAll('.dashboard-content').forEach(b => b.style.display='none');
                     const dash = document.getElementById('box-loc-dashboard');
                     if(dash) dash.style.display = 'block';
@@ -2345,9 +2347,6 @@
                 setTimeout(afficherContacts, 500);
                 marquerEnLigne();
                 ecouterMessagesBailleur();
-                initialiserNotificationsBailleur();
-                if(window._mgiNotifsBaiTimer) clearInterval(window._mgiNotifsBaiTimer);
-                window._mgiNotifsBaiTimer = setInterval(initialiserNotificationsBailleur, 15000);
                 chargerOptionsFiltre();
                 actualiserSelectsLocataires();
                 mettreAJourDestSelect();
@@ -5578,6 +5577,94 @@
             div.innerHTML = html;
         }
 
+        function formatDateNotificationFirestore(value) {
+            if(!value) return '—';
+            if(value.toDate) value = value.toDate();
+            const date = new Date(value);
+            if(Number.isNaN(date.getTime())) return String(value);
+            return date.toLocaleString('fr-FR', { dateStyle:'short', timeStyle:'short' });
+        }
+
+        function afficherNotificationsFirestore(notifications) {
+            const isBailleur = roleActuel === 'bailleur';
+            const div = document.getElementById(isBailleur ? 'bai-notifs-liste' : 'loc-notifs-liste');
+            const badge = document.getElementById(isBailleur ? 'badge-notifs-bai' : 'badge-notifs-loc');
+            if(!div) return;
+            const nonLues = notifications.filter(n => n.lu !== true).length;
+            if(badge) { badge.style.display = nonLues ? 'inline-block' : 'none'; badge.innerText = nonLues; }
+            if(!notifications.length) {
+                div.innerHTML = '<p style="color:#94a3b8;text-align:center;padding:30px 0;">Aucune notification pour le moment.</p>';
+                return;
+            }
+            const config = {
+                contrat_envoye: ['📋','Nouveau contrat de bail','#fffbeb','#f59e0b'],
+                contrat_signe: ['✍️','Contrat signé','#f0fdf4','#86efac'],
+                quittance: ['🧾','Quittance reçue','#dcfce7','#86efac'],
+                incident: ['🛠','Incident signalé ou mis à jour','#fef3c7','#fde68a'],
+                message: ['💬','Nouveau message','#dbeafe','#93c5fd'],
+                document_recu: ['📎','Document reçu du locataire','#eef2ff','#c7d2fe']
+            };
+            div.innerHTML = notifications.map(n => {
+                const c = config[n.type] || ['🔔','Notification','#f8fafc','#e2e8f0'];
+                return `<div onclick="marquerNotificationFirestore('${n.id}')" style="display:flex;gap:12px;background:${c[2]};border:1px solid ${c[3]};border-radius:10px;padding:14px;margin-bottom:8px;cursor:pointer;position:relative;touch-action:manipulation;">
+                    ${n.lu !== true ? '<span style="position:absolute;top:10px;right:12px;width:9px;height:9px;background:#ef4444;border-radius:50%;"></span>' : ''}
+                    <span style="font-size:22px;flex-shrink:0;">${c[0]}</span>
+                    <div style="flex:1;"><div style="font-weight:700;color:#1e293b;font-size:14px;">${echapperHtmlMGI(n.titre || c[1])}</div><div style="font-size:13px;color:#64748b;margin-top:3px;">${echapperHtmlMGI(n.description || '')}</div><div style="font-size:11px;color:#94a3b8;margin-top:5px;">${formatDateNotificationFirestore(n.dateCreation)}</div></div>
+                </div>`;
+            }).join('');
+        }
+
+        function ecouterNotificationsFirestore() {
+            if(!auth.currentUser) return;
+            if(_notificationsUnsubscribe) _notificationsUnsubscribe();
+            const uid = auth.currentUser.uid;
+            _notificationsUnsubscribe = db.collection('notifications')
+                .where('uidDestinataire', '==', uid)
+                .limit(100)
+                .onSnapshot(snapshot => {
+                    _notificationsFirestoreCache = [];
+                    snapshot.forEach(doc => _notificationsFirestoreCache.push({ id: doc.id, ...doc.data() }));
+                    _notificationsFirestoreCache.sort((a,b) => {
+                        const av = a.dateCreation && a.dateCreation.toMillis ? a.dateCreation.toMillis() : 0;
+                        const bv = b.dateCreation && b.dateCreation.toMillis ? b.dateCreation.toMillis() : 0;
+                        return bv - av;
+                    });
+                    afficherNotificationsFirestore(_notificationsFirestoreCache);
+                }, error => {
+                    console.error('Erreur de synchronisation des notifications :', error);
+                });
+        }
+
+        function arreterEcouteNotificationsFirestore() {
+            if(_notificationsUnsubscribe) _notificationsUnsubscribe();
+            _notificationsUnsubscribe = null;
+            _notificationsFirestoreCache = [];
+        }
+
+        window.marquerNotificationFirestore = async function(notificationId) {
+            if(!notificationId || !auth.currentUser) return;
+            try {
+                await db.collection('notifications').doc(notificationId).update({
+                    lu: true,
+                    dateLecture: firebase.firestore.FieldValue.serverTimestamp()
+                });
+            } catch(error) {
+                console.error('Erreur lors du marquage de la notification :', error);
+            }
+        };
+
+        window.marquerToutesNotificationsLuesFirestore = async function() {
+            const aMarquer = _notificationsFirestoreCache.filter(n => n.lu !== true);
+            if(!aMarquer.length) return;
+            const batch = db.batch();
+            aMarquer.forEach(n => batch.update(db.collection('notifications').doc(n.id), {
+                lu: true,
+                dateLecture: firebase.firestore.FieldValue.serverTimestamp()
+            }));
+            try { await batch.commit(); }
+            catch(error) { console.error('Erreur lors du marquage global des notifications :', error); }
+        };
+
         function initialiserNotificationsBailleur() {
             const email = normaliserTexte(utilisateurEmail);
             const evenements = [];
@@ -5818,7 +5905,7 @@
             if(tabId === 'box-incident-admin') ecouterIncidentsBailleur();
             if(tabId === 'box-loc-dashboard') initialiserDashboardLocataire();
             if(tabId === 'box-loc-echeancier') initialiserEcheancier();
-            if(tabId === 'box-loc-notifications') initialiserNotificationsLocataire();
+            if(tabId === 'box-loc-notifications') afficherNotificationsFirestore(_notificationsFirestoreCache);
             if(tabId === 'box-loc-logement') initialiserFicheLogement();
         };
 
