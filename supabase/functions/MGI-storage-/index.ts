@@ -1,7 +1,10 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { createRemoteJWKSet, jwtVerify, type JWTPayload } from 'npm:jose@5';
 
-const ALLOWED_ORIGIN = 'https://arcenekoumba-bot.github.io';
+const ALLOWED_ORIGINS = new Set([
+  'https://arcenekoumba-bot.github.io',
+  'https://mgi-gabon.pages.dev',
+]);
 const BUCKET = 'MGI documents';
 const MAX_BYTES = 5 * 1024 * 1024;
 const MAX_SIGNED_URL_SECONDS = 900;
@@ -11,13 +14,18 @@ const googleKeys = createRemoteJWKSet(
   new URL('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com'),
 );
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': ALLOWED_ORIGIN,
-  'Access-Control-Allow-Headers': 'authorization, content-type, x-client-info, apikey',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-  'Access-Control-Max-Age': '600',
-  'Vary': 'Origin',
-};
+function corsHeadersFor(origin: string | null) {
+  const headers: Record<string, string> = {
+    'Access-Control-Allow-Headers': 'authorization, content-type, x-client-info, apikey',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Max-Age': '600',
+    'Vary': 'Origin',
+  };
+  if (origin && ALLOWED_ORIGINS.has(origin)) {
+    headers['Access-Control-Allow-Origin'] = origin;
+  }
+  return headers;
+}
 
 type FirebaseClaims = JWTPayload & {
   email?: string;
@@ -37,10 +45,10 @@ class HttpError extends Error {
   }
 }
 
-function json(data: unknown, status = 200): Response {
+function json(data: unknown, status = 200, origin: string | null = null): Response {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { ...corsHeaders, 'Content-Type': 'application/json; charset=utf-8' },
+    headers: { ...corsHeadersFor(origin), 'Content-Type': 'application/json; charset=utf-8' },
   });
 }
 
@@ -166,11 +174,17 @@ async function createSharedUrl(user: AuthenticatedUser, documentId: unknown, exp
 }
 
 Deno.serve(async (req: Request) => {
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
-  if (req.headers.get('origin') && req.headers.get('origin') !== ALLOWED_ORIGIN) {
-    return json({ error: 'Origine non autorisée.' }, 403);
+  const origin = req.headers.get('origin');
+  if (req.method === 'OPTIONS') {
+    if (origin && !ALLOWED_ORIGINS.has(origin)) {
+      return new Response('Origine non autorisée.', { status: 403, headers: { 'Vary': 'Origin' } });
+    }
+    return new Response('ok', { headers: corsHeadersFor(origin) });
   }
-  if (req.method !== 'POST') return json({ error: 'Méthode non autorisée.' }, 405);
+  if (origin && !ALLOWED_ORIGINS.has(origin)) {
+    return json({ error: 'Origine non autorisée.' }, 403, origin);
+  }
+  if (req.method !== 'POST') return json({ error: 'Méthode non autorisée.' }, 405, origin);
 
   try {
     const user = await authenticate(req);
@@ -191,7 +205,7 @@ Deno.serve(async (req: Request) => {
     const action = String(form.get('action') || '');
     if (action === 'sharedUrl') {
       const result = await createSharedUrl(user, body.documentId, body.expiresIn);
-      return json(result);
+      return json(result, 200, origin);
     }
 
     if (!['upload', 'signedUrl', 'delete'].includes(action)) {
@@ -210,22 +224,22 @@ Deno.serve(async (req: Request) => {
       if (file.type && file.type !== mimeType) throw new HttpError(400, 'Le type MIME déclaré ne correspond pas au contenu du fichier.');
       const { error } = await storage.upload(path, file, { contentType: mimeType, upsert: false });
       if (error) throw new HttpError(400, error.message);
-      return json({ ok: true, path, size: file.size, mimeType });
+      return json({ ok: true, path, size: file.size, mimeType }, origin);
     }
 
     if (action === 'signedUrl') {
       const seconds = requestedExpiry(body.expiresIn);
       const { data, error } = await storage.createSignedUrl(path, seconds);
       if (error || !data?.signedUrl) throw new HttpError(404, 'Fichier introuvable ou indisponible.');
-      return json({ ok: true, path, signedUrl: data.signedUrl, expiresIn: seconds });
+      return json({ ok: true, path, signedUrl: data.signedUrl, expiresIn: seconds }, origin);
     }
 
     const { error } = await storage.remove([path]);
     if (error) throw new HttpError(400, error.message);
-    return json({ ok: true, path });
+    return json({ ok: true, path }, origin);
   } catch (error) {
     console.error('MGI Storage request failed:', error);
-    if (error instanceof HttpError) return json({ error: error.message }, error.status);
-    return json({ error: 'Une erreur interne est survenue. Réessayez ou contactez l’administrateur.' }, 500);
+    if (error instanceof HttpError) return json({ error: error.message }, error.status, origin);
+    return json({ error: 'Une erreur interne est survenue. Réessayez ou contactez l’administrateur.' }, 500, origin);
   }
 });
