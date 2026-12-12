@@ -1412,6 +1412,7 @@
                                 <div><label>N° de Lot / Porte</label><input type="text" id="c-lot" placeholder="Ex: Appartement 4B"></div>
                                 <div class="full-width"><label>Adresse exacte</label><input type="text" id="c-adresse" placeholder="Quartier, Rue, Ville"></div>
                                 <div><label>Immeuble / Résidence</label><input type="text" id="c-immeuble" placeholder="Ex: Résidence Emeraude"></div>
+                                <div class="full-width"><label>Associer à un bien enregistré <span style="font-size:11px;color:#64748b;">(facultatif, recommandé)</span></label><select id="c-bien-enregistre" onchange="selectionnerBienContrat(this.value)"><option value="">— Saisie manuelle ou aucun bien enregistré —</option></select><input type="hidden" id="c-immeuble-id"><input type="hidden" id="c-logement-id"></div>
                                 <div><label>Surface (m²)</label><input type="number" id="c-surface"></div>
                                 <div><label>Nombre de pièces</label><input type="number" id="c-pieces"></div>
                                 <div class="full-width"><label>Dépendances & Accessoires</label><textarea id="c-accessoires" placeholder="Ex: Parking, Cave, Jardin..."></textarea></div>
@@ -2021,6 +2022,8 @@
                 db._cacheReady[collection] = true;
                 // Mettre à jour immédiatement les vues qui dépendent des contrats.
                 if(collection === 'contrats' && typeof window._rafraichirContacts === 'function') window._rafraichirContacts();
+                if(collection === 'immeubles' && typeof initialiserSelectBienContrat === 'function') initialiserSelectBienContrat();
+                if(collection === 'contrats' && typeof initialiserLogementsMessagerieLocataire === 'function') initialiserLogementsMessagerieLocataire();
                 if(typeof db._trigger === 'function') db._trigger(collection);
             }
             function _ecouter(champ) {
@@ -2350,6 +2353,7 @@
                 chargerOptionsFiltre();
                 actualiserSelectsLocataires();
                 mettreAJourDestSelect();
+                initialiserSelectBienContrat();
             }
 
             db.collection("paiements").where("bailleurEmail", "==", utilisateurEmail).onSnapshot((snapshot) => {
@@ -2908,7 +2912,9 @@
                     bailleurEmail: contratData.bailleurEmail,
                     bailleurUid: contratData.bailleurUid,
                     adresse: contratData.adresse, lot: contratData.lot,
-                    immeuble: contratData.immeuble || '', surface: contratData.surface || '',
+                    immeuble: contratData.immeuble || '', immeubleId: contratData.immeubleId || '',
+                    logementId: contratData.logementId || '', residenceNom: contratData.residenceNom || contratData.immeuble || '',
+                    logementLabel: contratData.logementLabel || contratData.lot || '', surface: contratData.surface || '',
                     pieces: contratData.pieces || '', accessoires: contratData.accessoires || '',
                     loyer: contratData.loyer || 0,
                     caution: contratData.caution || 0,
@@ -3292,11 +3298,53 @@
             }
         };
 
+        function initialiserSelectBienContrat() {
+            const sel = document.getElementById('c-bien-enregistre');
+            if(!sel || roleActuel !== 'bailleur') return;
+            const immeubles = db._getStore('immeubles').filter(i => i.bailleurEmail === utilisateurEmail);
+            const valeur = sel.value;
+            sel.innerHTML = '<option value="">— Saisie manuelle ou aucun bien enregistré —</option>';
+            immeubles.forEach(imm => {
+                (imm.logements || []).forEach(logement => {
+                    const logementId = String(logement.id || logement.logementId || (imm.id + '__' + logement.num));
+                    const value = JSON.stringify({
+                        immeubleId: imm.id || imm._id || '', logementId,
+                        immeuble: imm.nom || '', adresse: imm.adresse || '',
+                        lot: logement.libelle || logement.nom || String(logement.num || ''),
+                        lotNumero: logement.num || '', surface: logement.surface || '',
+                        pieces: logement.pieces || ''
+                    });
+                    const label = (imm.nom || 'Résidence') + ' — ' + (logement.libelle || logement.nom || 'Logement ' + (logement.num || ''));
+                    sel.appendChild(new Option(label, value));
+                });
+            });
+            if([...sel.options].some(o => o.value === valeur)) sel.value = valeur;
+        }
+
+        window.selectionnerBienContrat = function(value) {
+            const ids = ['c-immeuble-id', 'c-logement-id'];
+            ids.forEach(id => { const el = document.getElementById(id); if(el) el.value = ''; });
+            if(!value) return;
+            try {
+                const bien = JSON.parse(value);
+                const set = (id, v) => { const el = document.getElementById(id); if(el) el.value = v || ''; };
+                set('c-immeuble-id', bien.immeubleId);
+                set('c-logement-id', bien.logementId);
+                set('c-immeuble', bien.immeuble);
+                set('c-adresse', bien.adresse);
+                set('c-lot', bien.lot);
+                if(bien.surface) set('c-surface', bien.surface);
+                if(bien.pieces) set('c-pieces', bien.pieces);
+            } catch(err) { console.warn('Bien immobilier sélectionné illisible :', err); }
+        };
+
         window.genererContratComplet = async function() {
             const loc = document.getElementById('c-loc-full').value;
             const bailleur = document.getElementById('b-nom').value;
             const adresse = document.getElementById('c-adresse').value;
             const immeuble = document.getElementById('c-immeuble').value;
+            const immeubleId = document.getElementById('c-immeuble-id')?.value || '';
+            const logementId = document.getElementById('c-logement-id')?.value || '';
             const lot = document.getElementById('c-lot').value;
             const surface = document.getElementById('c-surface').value;
             const pieces = document.getElementById('c-pieces').value;
@@ -3489,7 +3537,9 @@
                 bailleur: utilisateurNom || bailleur, bailleurEmail: utilisateurEmail,
                 bailleurUid: auth.currentUser.uid,
                 adresse: adresse, lot: lot, loyer: parseInt(loyer || 0),
-                immeuble: immeuble || '', surface: surface || '', pieces: pieces || '',
+                immeuble: immeuble || '', immeubleId: immeubleId, logementId: logementId,
+                residenceNom: immeuble || '', logementLabel: lot || '',
+                surface: surface || '', pieces: pieces || '',
                 accessoires: accessoires || '', caution: parseInt(caution || 0),
                 duree: duree, effet: effet,
                 charges: parseInt(charges || 0), echeance: echeance, modePaiement: modePaiement,
@@ -3750,6 +3800,26 @@
 
         function valeurTimestampClient(m) { return m.timestampClient || m.timestamp || ''; }
 
+        function trouverContratPourConversation(contrats, options) {
+            const cible = options || {};
+            const id = String(cible.contratId || '').trim();
+            const email = normaliserTexte(cible.email || '');
+            const logementKey = normaliserTexte(cible.logementKey || '');
+            const candidats = (contrats || []).filter(c => {
+                const contratEmail = normaliserTexte(cible.role === 'bailleur' ? c.locataireEmail : c.bailleurEmail);
+                if(email && contratEmail !== email) return false;
+                if(!email && contratEmail) return false;
+                return true;
+            });
+            return (id && candidats.find(c => String(c.id || c._id || '') === id))
+                || (logementKey && candidats.find(c => {
+                    const simpleKey = cleLogement(c.adresse, c.lot);
+                    return simpleKey === logementKey || logementKey.endsWith('|' + simpleKey);
+                }))
+                || candidats[0]
+                || null;
+        }
+
         async function marquerMessagesLus(msgs) {
             const aLire = msgs.filter(m => m._docId && !m.lu && m.auteurEmail &&
                 normaliserTexte(m.auteurEmail) !== normaliserTexte(utilisateurEmail) &&
@@ -3850,7 +3920,9 @@
             const uniques = [];
             const vus = new Set();
             contrats.forEach(c => {
-                const key = cleLogement(c.adresse, c.lot) || 'principal';
+                // Le bailleur fait partie de la clé : deux bailleurs peuvent
+                // gérer la même adresse et le même numéro de logement.
+                const key = normaliserTexte((c.bailleurEmail || c.bailleur || '') + '|' + (cleLogement(c.adresse, c.lot) || 'principal'));
                 if(!vus.has(key)) { vus.add(key); uniques.push({ key, adresse: c.adresse || '', lot: c.lot || '', bailleurEmail: c.bailleurEmail || '', bailleur: c.bailleur || '', contratId: c.id || c._id || '' }); }
             });
             if(uniques.length === 0) { bar.style.display = 'none'; return; }
@@ -3955,12 +4027,18 @@
             // Retrouver le nom depuis la conversation active
             const nomAffiche = document.getElementById('bai-selected-tenant-name').innerText.split(' (')[0];
             const locataireEmail = currentTenantId.includes('@') ? currentTenantId : (window._conversationBailleurActive?.email || '');
+            const contratBailleur = trouverContratPourConversation(db._getStore('contrats'), {
+                role: 'bailleur', email: locataireEmail,
+                contratId: window._conversationBailleurActive?.contratId,
+                logementKey: window._conversationBailleurActive?.logementKey
+            });
+            const contratIdBailleur = window._conversationBailleurActive?.contratId || (contratBailleur && (contratBailleur.id || contratBailleur._id)) || '';
             const nouveauMessage = {
                 auteur: utilisateurNom, auteurEmail: utilisateurEmail,
                 locataireNom: nomAffiche,
                 locataireEmail: locataireEmail,
                 bailleurEmail: utilisateurEmail,
-                contratId: window._conversationBailleurActive?.contratId || '',
+                contratId: contratIdBailleur,
                 logementAdresse: window._conversationBailleurActive?.adresse || '',
                 logementLot: window._conversationBailleurActive?.lot || '',
                 logementKey: window._conversationBailleurActive?.logementKey || '',
@@ -3989,10 +4067,15 @@
             const contratsLocataire = db._getStore('contrats').filter(c =>
                 utilisateurEmail && normaliserTexte(c.locataireEmail || '') === normaliserTexte(utilisateurEmail)
             );
-            const monContrat = contratsLocataire.find(c =>
+            let monContrat = contratsLocataire.find(c =>
                 (c.id || c._id) === window._logementMessagerieContratId
                 && (!window._bailleurEmailCible || c.bailleurEmail === window._bailleurEmailCible)
             );
+            if(!monContrat) monContrat = trouverContratPourConversation(contratsLocataire, {
+                role: 'locataire', email: window._bailleurEmailCible,
+                contratId: window._logementMessagerieContratId,
+                logementKey: window._logementMessagerieActif
+            });
             const bailleurEmailLoc = monContrat ? (monContrat.bailleurEmail || '') : '';
             if(!monContrat || !monContrat.id || !bailleurEmailLoc) {
                 return alert("Aucun contrat actif ne relie cette conversation à un bailleur. Sélectionnez le logement concerné.");
@@ -4098,7 +4181,7 @@
                             <span style="margin-left:auto;background:#fef3c7;color:#92400e;padding:4px 12px;border-radius:12px;font-size:12px;font-weight:700;">⏳ En attente</span>
                         </div>
                         <div style="font-size:13px;color:#64748b;margin-bottom:12px;line-height:1.6;">
-                            📍 ${c.adresse||'—'} · ${c.loyer ? c.loyer.toLocaleString('fr-FR')+' FCFA/mois' : ''} · ${c.duree||'—'}
+                            📍 ${(c.residenceNom || c.immeuble) ? (c.residenceNom || c.immeuble) + ' — ' : ''}${c.lot ? 'Logement ' + c.lot + ' · ' : ''}${c.adresse||'—'} · ${c.loyer ? c.loyer.toLocaleString('fr-FR')+' FCFA/mois' : ''} · ${c.duree||'—'}
                         </div>
                         <label style="font-weight:600;color:#92400e;display:block;margin-bottom:6px;">✍️ Votre signature pour valider le contrat</label>
                         <canvas id="sig-cla-${c._docId}" width="600" height="120" style="border:2px dashed #f59e0b;width:100%;height:100px;border-radius:8px;background:#fff;display:block;touch-action:none;"></canvas>
@@ -4137,7 +4220,7 @@
                             <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px;">
                                 <div>
                                     <div style="font-weight:600; color:var(--primary);">📄 Contrat de bail</div>
-                                    <div style="font-size:13px; color:#64748b; margin-top:3px;">Signé le ${c.dateSignature || '—'} · ${c.adresse || ''}</div>
+                                    <div style="font-size:13px; color:#64748b; margin-top:3px;">Signé le ${c.dateSignature || '—'} · ${(c.residenceNom || c.immeuble) ? (c.residenceNom || c.immeuble) + ' — ' : ''}${c.lot ? 'Logement ' + c.lot + ' · ' : ''}${c.adresse || ''}</div>
                                     <div style="font-size:12px; color:#94a3b8; margin-top:2px;">Loyer : ${(c.loyer||0).toLocaleString('fr-FR')} FCFA/mois</div>
                                     ${dlBtnContrat}
                                 </div>
@@ -5203,10 +5286,12 @@
             const nbLog = parseInt(document.getElementById('imm-nb-logements').value) || 1;
             const type = document.getElementById('imm-type').value;
             if(!nom || !adresse) return alert("Veuillez renseigner le nom et l'adresse.");
-            // Générer les logements
+            // Générer les logements avec des identifiants stables, réutilisables
+            // dans les contrats, messages, incidents et quittances.
+            const immeubleRef = db.collection('immeubles').doc();
             const logements = [];
-            for(let i=1; i<=nbLog; i++) logements.push({ num: i, statut: 'Libre', locataire: '', loyer: 0 });
-            await db.collection("immeubles").add({
+            for(let i=1; i<=nbLog; i++) logements.push({ id: immeubleRef.id + '__' + i, num: i, statut: 'Libre', locataire: '', loyer: 0 });
+            await immeubleRef.set({
                 nom, adresse, type, nbLogements: nbLog, logements,
                 bailleurEmail: utilisateurEmail, bailleurUid: auth.currentUser.uid,
                 dateCreation: new Date().toLocaleDateString('fr-FR')
@@ -5216,6 +5301,7 @@
             document.getElementById('imm-nb-logements').value = '';
             document.getElementById('form-immeuble').style.display = 'none';
             afficherImmeubles();
+            initialiserSelectBienContrat();
         };
 
         function afficherImmeubles() {
@@ -5230,7 +5316,9 @@
             const contrats = db._getStore('contrats').filter(c => c.bailleurEmail === utilisateurEmail);
             div.innerHTML = immeubles.map((imm, immIdx) => {
                 const logementsEnrichhis = (imm.logements || []).map(l => {
-                    const contrat = contrats.find(c => normaliserTexte(c.adresse) === normaliserTexte(imm.adresse) && c.lot && normaliserTexte(c.lot).includes(String(l.num)));
+                    const logementId = l.id || l.logementId || ((imm.id || imm._id || '') + '__' + l.num);
+                    const contrat = contrats.find(c => (c.immeubleId && c.immeubleId === (imm.id || imm._id) && c.logementId === logementId)
+                        || (normaliserTexte(c.adresse) === normaliserTexte(imm.adresse) && c.lot && normaliserTexte(c.lot).includes(String(l.num))));
                     if(contrat) return { ...l, statut: 'Occupé', locataire: contrat.locataire, loyer: contrat.loyer };
                     return l;
                 });
