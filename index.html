@@ -1472,6 +1472,7 @@
                     <div class="card">
                         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;flex-wrap:wrap;gap:10px;">
                             <h3 class="sub-section-title" style="margin:0;">🔔 Mes Notifications</h3>
+                            <span style="font-size:12px;color:#64748b;">Contrats signés, incidents, messages et documents reçus</span>
                             <button onclick="marquerToutesNotificationsLuesFirestore()" style="background:#f1f5f9;border:1px solid #e2e8f0;padding:7px 14px;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;touch-action:manipulation;color:#475569;">Tout marquer comme lu</button>
                         </div>
                         <div id="bai-notifs-liste">
@@ -1670,8 +1671,9 @@
                                 Conversation avec : <span id="loc-selected-bailleur-name"></span>
                             </div>
                             <div id="loc-msg-logement-bar" style="display:none;background:#f0f9ff;border:1px solid #bae6fd;border-radius:8px;padding:10px 12px;margin-bottom:12px;">
-                                <label for="loc-msg-logement-select" style="display:block;margin:0 0 5px;font-size:12px;font-weight:700;color:#0369a1;">Contexte interne de la conversation</label>
-                                <select id="loc-msg-logement-select" onchange="changerLogementMessagerie(this.value)" style="width:100%;margin:0;padding:8px 10px;border-radius:6px;border:1px solid #93c5fd;font-size:13px;"></select>
+                                <label for="loc-msg-logement-select" style="display:block;margin:0 0 5px;font-size:12px;font-weight:700;color:#0369a1;">Bailleur concerné</label>
+                                <select id="loc-msg-logement-select" onchange="changerBailleurMessagerie(this.value)" style="width:100%;margin:0;padding:8px 10px;border-radius:6px;border:1px solid #93c5fd;font-size:13px;"></select>
+                                <small id="loc-msg-bailleur-help" style="display:block;margin-top:6px;color:#64748b;">Choisissez le bailleur avec lequel vous souhaitez échanger.</small>
                             </div>
                             <div id="loc-msg-thread" style="background: #f1f5f9; padding: 15px; border-radius: 8px; height: 350px; overflow-y: auto; margin-bottom: 15px;"></div>
                             <div class="bai-msg-send-row">
@@ -1810,6 +1812,7 @@
                     <div class="card">
                         <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:16px; flex-wrap:wrap; gap:10px;">
                             <h3 class="sub-section-title" style="margin:0;">🔔 Mes Notifications</h3>
+                            <span style="font-size:12px;color:#64748b;">Contrats, quittances, incidents mis à jour et messages reçus</span>
                             <button onclick="marquerToutesNotificationsLuesFirestore()" style="background:#f1f5f9;border:1px solid #e2e8f0;padding:7px 14px;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;touch-action:manipulation;color:#475569;">Tout marquer comme lu</button>
                         </div>
                         <div id="loc-notifs-liste">
@@ -3917,38 +3920,62 @@
                 (utilisateurEmail && normaliserTexte(c.locataireEmail || '') === normaliserTexte(utilisateurEmail)) ||
                 normaliserTexte(c.locataire || '') === normaliserTexte(utilisateurNom)
             );
-            const uniques = [];
-            const vus = new Set();
+            const logements = [];
+            const vusLogements = new Set();
             contrats.forEach(c => {
-                // Le bailleur fait partie de la clé : deux bailleurs peuvent
-                // gérer la même adresse et le même numéro de logement.
-                const key = normaliserTexte((c.bailleurEmail || c.bailleur || '') + '|' + (cleLogement(c.adresse, c.lot) || 'principal'));
-                if(!vus.has(key)) { vus.add(key); uniques.push({ key, adresse: c.adresse || '', lot: c.lot || '', bailleurEmail: c.bailleurEmail || '', bailleur: c.bailleur || '', contratId: c.id || c._id || '' }); }
+                const bailleurEmail = normaliserTexte(c.bailleurEmail || '');
+                const key = bailleurEmail + '|' + (cleLogement(c.adresse, c.lot) || 'principal');
+                if(!vusLogements.has(key)) {
+                    vusLogements.add(key);
+                    logements.push({ key, adresse:c.adresse||'', lot:c.lot||'', bailleurEmail:c.bailleurEmail||'', bailleur:c.bailleur||c.bailleurNom||'', contratId:c.id||c._id||'' });
+                }
             });
-            if(uniques.length === 0) { bar.style.display = 'none'; return; }
-            // La conversation est portée par le bailleur, pas par chaque logement.
-            // Le premier contrat sert de contexte technique d'envoi sans exposer
-            // une longue liste de logements dans l'interface.
-            bar.style.display = 'none';
-            sel.innerHTML = uniques.map(c => `<option value="${echapperHtmlMGI(c.key)}">${echapperHtmlMGI(libelleLogement(c.adresse, c.lot) || 'Logement principal')}${c.bailleur ? ' — ' + echapperHtmlMGI(c.bailleur) : ''}</option>`).join('');
-            const precedent = window._logementMessagerieActif;
-            window._logementsMessagerie = uniques;
-            window._logementMessagerieActif = (precedent && uniques.some(c => c.key === precedent)) ? precedent : uniques[0].key;
-            sel.value = window._logementMessagerieActif;
-            const actif = uniques.find(c => c.key === window._logementMessagerieActif) || uniques[0];
-            window._logementMessagerieActifAdresse = actif.adresse;
-            window._logementMessagerieActifLot = actif.lot;
-            window._logementMessagerieContratId = actif.contratId;
+            const groupes = new Map();
+            logements.forEach(l => {
+                const key = normaliserTexte(l.bailleurEmail || l.bailleur || '');
+                if(!groupes.has(key)) groupes.set(key, { key, email:l.bailleurEmail, nom:l.bailleur, logements:[] });
+                groupes.get(key).logements.push(l);
+            });
+            const bailleurs = [...groupes.values()];
+            if(!bailleurs.length) { bar.style.display = 'none'; window._logementsMessagerie = []; return; }
+            bar.style.display = 'block';
+            sel.innerHTML = bailleurs.map(b => {
+                const nom = b.nom || b.email || 'Bailleur';
+                const suffixe = b.logements.length > 1 ? ` · ${b.logements.length} logements` : '';
+                return `<option value="${echapperHtmlMGI(b.key)}">${echapperHtmlMGI(nom)}${b.email ? ' — ' + echapperHtmlMGI(b.email) : ''}${suffixe}</option>`;
+            }).join('');
+            window._logementsMessagerie = logements;
+            const precedent = window._bailleurEmailCible ? normaliserTexte(window._bailleurEmailCible) : '';
+            const groupeActif = groupes.get(precedent) || bailleurs[0];
+            sel.value = groupeActif.key;
+            window.changerBailleurMessagerie(groupeActif.key, false);
         }
 
-        window.changerLogementMessagerie = function(key) {
-            window._logementMessagerieActif = key || '';
-            const actif = (window._logementsMessagerie || []).find(c => c.key === window._logementMessagerieActif);
+        window.changerBailleurMessagerie = function(bailleurKey, rerendre = true) {
+            const groupes = {};
+            (window._logementsMessagerie || []).forEach(l => {
+                const key = normaliserTexte(l.bailleurEmail || l.bailleur || '');
+                if(!groupes[key]) groupes[key] = [];
+                groupes[key].push(l);
+            });
+            const logements = groupes[bailleurKey] || [];
+            const actif = logements[0];
+            const email = actif ? actif.bailleurEmail : '';
+            const nom = actif ? (actif.bailleur || email) : '';
+            window._bailleurEmailCible = email;
+            window._contactBailleurActif = { email, nom, adresse:actif ? actif.adresse : '', lot:actif ? actif.lot : '', logementKey:actif ? actif.key : '', contratId:actif ? actif.contratId : '' };
+            window._logementMessagerieActif = actif ? actif.key : '';
             window._logementMessagerieActifAdresse = actif ? actif.adresse : '';
             window._logementMessagerieActifLot = actif ? actif.lot : '';
             window._logementMessagerieContratId = actif ? actif.contratId : '';
-            if(typeof window._rendreMessagesLocataire === 'function') window._rendreMessagesLocataire();
+            const entete = document.getElementById('loc-selected-bailleur-name');
+            const bloc = document.getElementById('loc-selected-bailleur-header');
+            if(entete) entete.textContent = nom + (email ? ' (' + email + ')' : '') + (logements.length > 1 ? ' — ' + logements.length + ' logements associés' : '');
+            if(bloc) bloc.style.display = actif ? 'block' : 'none';
+            if(rerendre && typeof window._rendreMessagesLocataire === 'function') window._rendreMessagesLocataire();
         };
+
+        window.changerLogementMessagerie = window.changerBailleurMessagerie;
 
         function ecouterMessagesLocataire(nom) {
             if(_messagesLocataireUnsubscribe) _messagesLocataireUnsubscribe();
@@ -4282,13 +4309,14 @@
                     const nomProprietaire = String(d.proprietaireNom || utilisateurNom || 'Utilisateur').replace(/[&<>'"]/g, c => ({
                         '&':'&amp;', '<':'&lt;', '>':'&gt;', "'":'&#39;', '"':'&quot;'
                     }[c]));
-                    const downloadBtn = d.fournisseurStockage === 'supabase' && d.cheminObjet
-                        ? `<button onclick="telechargerDocumentSupabase('${doc.id}')" style="margin-top:8px;margin-right:6px;background:#1d4ed8;color:#fff;border:none;border-radius:6px;padding:6px 10px;font-weight:600;cursor:pointer;">⬇️ Télécharger</button>`
-                        : '';
+                    const dateEnvoi = d.dateISO || d.date || '';
+                    const preuve = d.statut === 'disponible' ? '✅ Envoyé et protégé' : '⏳ Enregistrement en cours';
                     list.innerHTML += `<div class="card">
                         <div style="font-weight:600; color:var(--primary);">📄 ${nomDocument}</div>
                         <div style="font-size:12px; color:#64748b; margin-top:4px;">Propriétaire : ${nomProprietaire}</div>
-                        ${downloadBtn}<button onclick="supprimerDocPerso('${doc.id}')" style="margin-top:8px;">Suppr.</button>
+                        <div style="font-size:12px;color:#166534;margin-top:7px;font-weight:700;">${preuve}</div>
+                        <div style="font-size:12px;color:#64748b;margin-top:3px;">Envoyé le ${dateEnvoi || '—'} · Document conservé dans le coffre-fort privé</div>
+                        <button onclick="supprimerDocPerso('${doc.id}')" style="margin-top:8px;">Suppr.</button>
                     </div>`;
                 });
             });
@@ -5057,9 +5085,11 @@
                     || (l.bailleurEmail && normaliserTexte(l.bailleurEmail) === normaliserTexte(email)
                         && (!logementKey || l.key === logementKey)));
                 if(logement) {
-                    const selLogement = document.getElementById('loc-msg-logement-select');
-                    if(selLogement) selLogement.value = logement.key;
-                    if(typeof window.changerLogementMessagerie === 'function') window.changerLogementMessagerie(logement.key);
+                    const selBailleur = document.getElementById('loc-msg-logement-select');
+                    const bailleurKey = normaliserTexte(logement.bailleurEmail || email);
+                    if(selBailleur) selBailleur.value = bailleurKey;
+                    if(typeof window.changerBailleurMessagerie === 'function') window.changerBailleurMessagerie(bailleurKey);
+                    else if(typeof window.changerLogementMessagerie === 'function') window.changerLogementMessagerie(logement.key);
                 }
                 const entete = document.getElementById('loc-selected-bailleur-name');
                 const blocEntete = document.getElementById('loc-selected-bailleur-header');
@@ -5754,6 +5784,8 @@
         };
 
         function initialiserNotificationsBailleur() {
+            // Source officielle : Firestore. Les anciennes notifications locales ne sont plus rendues.
+            if(typeof afficherNotificationsFirestore === 'function') { afficherNotificationsFirestore(_notificationsFirestoreCache); return; }
             const email = normaliserTexte(utilisateurEmail);
             const evenements = [];
             const dateEvent = d => d.dateEmission || d.dateEnvoi || d.dateSoumission || d.dateSignature || d.timestampClient || d.timestamp || d.date || '';
@@ -5833,6 +5865,8 @@
         };
 
         function initialiserNotificationsLocataire() {
+            // Source officielle : Firestore. Les anciennes notifications locales ne sont plus rendues.
+            if(typeof afficherNotificationsFirestore === 'function') { afficherNotificationsFirestore(_notificationsFirestoreCache); return; }
             const nomNormLoc = normaliserTexte(utilisateurNom);
             const docs = db._getStore('documentsLocataire').filter(d =>
                 (utilisateurEmail && d.locataireEmail && normaliserTexte(d.locataireEmail) === normaliserTexte(utilisateurEmail)) ||
