@@ -1107,7 +1107,7 @@
         if(!nav) return;
         var items = role === 'locataire' ? [
             ['box-loc-dashboard','⌂','Accueil'],
-            ['box-suivi','€','Paiements'],
+            ['box-loc-paiement','€','Paiements'],
             ['box-messagerie','💬','Messages'],
             ['box-loc-documents','📂','Documents']
         ] : [
@@ -1217,7 +1217,7 @@
                     <button class="sidebar-link" onclick="showTab('box-loc-echeancier', this)">📅 Mon Échéancier</button>
                     <button class="sidebar-link" onclick="showTab('box-loc-notifications', this)">🔔 Notifications <span id="badge-notifs-loc" style="display:none;background:#ef4444;color:#fff;border-radius:10px;padding:1px 7px;font-size:11px;font-weight:700;margin-left:6px;">0</span></button>
                     <button class="sidebar-link" onclick="showTab('box-loc-logement', this)">🏡 Mon Logement</button>
-                    <button class="sidebar-link" onclick="showTab('box-suivi', this)">📊 Mes Paiements</button>
+                    <button class="sidebar-link" onclick="showTab('box-loc-paiement', this)">📊 Mes Paiements</button>
                     <button class="sidebar-link" onclick="showTab('box-signalement-incident', this)">⚠️ Signaler Incident</button>
                     <button class="sidebar-link" onclick="showTab('box-loc-paiement', this)">💳 Effectuer un Paiement</button>
                     <button class="sidebar-link" onclick="showTab('box-loc-documents', this)">📂 Mes Documents</button>
@@ -1238,7 +1238,7 @@
 
         <!-- Navigation mobile : accès rapide aux quatre espaces essentiels -->
         <nav id="mobile-bottom-nav" class="mobile-bottom-nav" aria-label="Navigation rapide">
-            <button class="mobile-bottom-link active-mobile" data-mobile-tab="box-suivi" onclick="showTab('box-suivi', this)"><span>⌂</span><span>Accueil</span></button>
+            <button class="mobile-bottom-link active-mobile" data-mobile-tab="box-loc-dashboard" onclick="showTab('box-loc-dashboard', this)"><span>⌂</span><span>Accueil</span></button>
             <button class="mobile-bottom-link" data-mobile-tab="box-multilogement" onclick="showTab('box-multilogement', this)"><span>🏢</span><span>Logements</span></button>
             <button class="mobile-bottom-link" data-mobile-tab="box-messagerie" onclick="showTab('box-messagerie', this)"><span>💬</span><span>Messages</span></button>
             <button class="mobile-bottom-link" data-mobile-tab="box-quittance" onclick="showTab('box-quittance', this)"><span>＋</span><span>Actions</span></button>
@@ -6076,7 +6076,10 @@
         var ACTIONS = [
             {keys:['quittance','recu','recus','generer'],fn:function(){showTab('box-quittance',null);return"Je vous ouvre **Générer une Quittance** 📄";}},
             {keys:['contrat','bail','rediger'],fn:function(){showTab('box-bail',null);return"Je vous ouvre **Contrat de Bail** 📋";}},
-            {keys:['paiement','payer','versement','mensualite','impaye','suivi'],fn:function(){showTab('box-suivi',null);return"Je vous ouvre le **Suivi des Paiements** 💰";}},
+            {keys:['paiement','payer','versement','mensualite','impaye','suivi'],fn:function(){
+                if(typeof roleActuel!="undefined"&&roleActuel==="locataire"){showTab("box-loc-paiement",null);return"Je vous ouvre votre **Espace Paiement** 💳";}
+                showTab("box-suivi",null);return"Je vous ouvre le **Suivi des Paiements** 💰";
+            }},
             {keys:['analytique','graphique','statistique','rapport','revenus'],fn:function(){showTab('box-analytique',null);return"Je vous ouvre l'**Analytique** 📈";}},
             {keys:['immeuble','logement','appartement','bien'],fn:function(){showTab('box-multilogement',null);return"Je vous ouvre **Mes Immeubles** 🏢";}},
             {keys:['incident','incidence','probleme','panne','signalement','reparation'],fn:function(){
