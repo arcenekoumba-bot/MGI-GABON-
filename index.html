@@ -1217,7 +1217,7 @@
                     <button class="sidebar-link" onclick="showTab('box-loc-echeancier', this)">📅 Mon Échéancier</button>
                     <button class="sidebar-link" onclick="showTab('box-loc-notifications', this)">🔔 Notifications <span id="badge-notifs-loc" style="display:none;background:#ef4444;color:#fff;border-radius:10px;padding:1px 7px;font-size:11px;font-weight:700;margin-left:6px;">0</span></button>
                     <button class="sidebar-link" onclick="showTab('box-loc-logement', this)">🏡 Mon Logement</button>
-                    <button class="sidebar-link" onclick="showTab('box-loc-paiement', this)">📊 Mes Paiements</button>
+                    <button class="sidebar-link" onclick="showTab('box-loc-historique-paiements', this)">📊 Mes Paiements</button>
                     <button class="sidebar-link" onclick="showTab('box-signalement-incident', this)">⚠️ Signaler Incident</button>
                     <button class="sidebar-link" onclick="showTab('box-loc-paiement', this)">💳 Effectuer un Paiement</button>
                     <button class="sidebar-link" onclick="showTab('box-loc-documents', this)">📂 Mes Documents</button>
@@ -1734,14 +1734,6 @@
                         <h2 style="margin:0;" id="loc-dash-bonjour">🏠 Mon Tableau de Bord</h2>
                         <p style="margin:5px 0 0; opacity:0.9;" id="loc-dash-adresse">Votre situation locative en un coup d’œil.</p>
                     </div>
-                    <p class="dashboard-section-intro">Retrouvez les actions essentielles de votre logement.</p>
-                    <div class="dashboard-quick-grid" aria-label="Actions rapides du locataire">
-                        <button class="dashboard-quick-action" onclick="showTab('box-loc-paiement', this)"><span class="dashboard-quick-icon">💳</span><span><strong>Payer mon loyer</strong><small>Effectuer un paiement</small></span></button>
-                        <button class="dashboard-quick-action" onclick="showTab('box-signalement-incident', this)"><span class="dashboard-quick-icon">⚠️</span><span><strong>Signaler un incident</strong><small>Prévenir mon bailleur</small></span></button>
-                        <button class="dashboard-quick-action" onclick="showTab('box-loc-documents', this)"><span class="dashboard-quick-icon">📂</span><span><strong>Mes documents</strong><small>Contrats et quittances</small></span></button>
-                        <button class="dashboard-quick-action" onclick="showTab('box-messagerie', this)"><span class="dashboard-quick-icon">💬</span><span><strong>Contacter mon bailleur</strong><small>Ouvrir la conversation</small></span></button>
-                    </div>
-
                     <!-- Sélecteur de logement (visible uniquement si plusieurs baux) -->
                     <div id="loc-selecteur-logement" class="card" style="display:none; padding:14px 18px;">
                         <label style="font-weight:700; color:var(--primary); font-size:13px;">🏘️ Logement / Bailleur affiché :</label>
@@ -1828,6 +1820,14 @@
                         <div id="loc-logement-fiche">
                             <p style="color:#94a3b8; text-align:center; padding:30px 0;">Aucune information pour le moment.</p>
                         </div>
+                    </div>
+                </div>
+
+                <div id="box-loc-historique-paiements" class="dashboard-content">
+                    <div class="card">
+                        <h3 class="sub-section-title">📊 Historique de mes paiements</h3>
+                        <p style="font-size:13px;color:#64748b;">Retrouvez ici les paiements enregistrés par votre bailleur et les demandes encore en attente de vérification.</p>
+                        <div id="loc-historique-paiements"><p style="color:#94a3b8;text-align:center;padding:24px 0;">Chargement de votre historique...</p></div>
                     </div>
                 </div>
 
@@ -4316,6 +4316,7 @@
                         <div style="font-size:12px; color:#64748b; margin-top:4px;">Propriétaire : ${nomProprietaire}</div>
                         <div style="font-size:12px;color:#166534;margin-top:7px;font-weight:700;">${preuve}</div>
                         <div style="font-size:12px;color:#64748b;margin-top:3px;">Envoyé le ${dateEnvoi || '—'} · Document conservé dans le coffre-fort privé</div>
+                        ${d.fournisseurStockage === 'supabase' && d.cheminObjet ? `<button onclick="telechargerDocumentPersonnel('${doc.id}')" style="margin-top:9px;margin-right:6px;background:#1d4ed8;color:#fff;border:0;border-radius:8px;padding:8px 12px;font-weight:700;">⬇️ Télécharger</button>` : '<span style="display:inline-block;margin-top:8px;font-size:11px;color:#92400e;">Téléchargement indisponible pour cet ancien fichier.</span>'}
                         <button onclick="supprimerDocPerso('${doc.id}')" style="margin-top:8px;">Suppr.</button>
                     </div>`;
                 });
@@ -4427,6 +4428,32 @@
                 const result = await MGIStorage.signedUrl(data.cheminObjet, 300);
                 window.open(result.signedUrl, '_blank', 'noopener');
             } catch(error) { alert(error.message || 'Téléchargement impossible.'); }
+        };
+
+        window.telechargerDocumentPersonnel = async (id) => {
+            try {
+                const snap = await db.collection('documentsPersonnels').doc(id).get();
+                if(!snap.exists) return alert('Document introuvable.');
+                const data = snap.data();
+                const currentUser = firebase.auth().currentUser;
+                if(!currentUser || data.proprietaireUid !== currentUser.uid) return alert('Accès refusé à ce document.');
+                if(data.fournisseurStockage !== 'supabase' || !data.cheminObjet) return alert('Ce fichier ancien ne possède pas de lien de téléchargement sécurisé.');
+                const result = await MGIStorage.signedUrl(data.cheminObjet, 300);
+                const response = await fetch(result.signedUrl);
+                if(!response.ok) throw new Error('Le téléchargement a échoué. Réessayez.');
+                const blob = await response.blob();
+                const objectUrl = URL.createObjectURL(blob);
+                const lien = document.createElement('a');
+                lien.href = objectUrl;
+                lien.download = String(data.nom || 'document').replace(/[\\/:*?"<>|]/g, '_');
+                document.body.appendChild(lien);
+                lien.click();
+                lien.remove();
+                setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
+            } catch(error) {
+                console.error('Erreur téléchargement coffre-fort :', error);
+                alert(error.message || 'Téléchargement impossible. Vérifiez votre connexion puis réessayez.');
+            }
         };
 
         window.supprimerDocPerso = async (id) => {
@@ -5534,6 +5561,27 @@
                 return matchIdentite && matchBailleur && matchResidence;
             });
             const contrats = tousMesContrats;
+            const historiqueDiv = document.getElementById('loc-historique-paiements');
+            if(historiqueDiv) {
+                const historique = [...paiements].sort((a,b) => (b.dateVersement || b.dateEnregistrement || '').localeCompare(a.dateVersement || a.dateEnregistrement || ''));
+                if(!historique.length) {
+                    historiqueDiv.innerHTML = '<p style="color:#94a3b8;text-align:center;padding:24px 0;">Aucun paiement enregistré pour le moment.</p>';
+                } else {
+                    historiqueDiv.innerHTML = historique.map(p => {
+                        const statut = String(p.statut || 'Enregistré');
+                        const paye = statut === 'À Jour' || statut === 'Payé';
+                        const attente = statut === 'En attente' || statut === 'À confirmer';
+                        const couleur = paye ? ['#dcfce7','#166534'] : (attente ? ['#fef3c7','#92400e'] : ['#e2e8f0','#334155']);
+                        const icone = p.mode === 'Airtel Money' || p.mode === 'Moov Money' ? '📱' : (p.mode === 'Virement' ? '🏦' : '💵');
+                        const datePaiement = p.dateVersement || p.dateEnregistrement || '—';
+                        return '<div style="display:flex;align-items:center;gap:12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:14px;margin-bottom:9px;">' +
+                            '<span style="font-size:22px;">' + (paye ? '✅' : (attente ? '⏳' : '📄')) + '</span>' +
+                            '<div style="flex:1;min-width:0;"><div style="font-weight:800;color:#1e293b;">' + Number(p.montant || 0).toLocaleString('fr-FR') + ' FCFA</div>' +
+                            '<div style="font-size:12px;color:#64748b;margin-top:3px;">' + icone + ' ' + echapperHtmlMGI(p.mode || 'Mode non précisé') + ' · ' + echapperHtmlMGI(datePaiement) + '</div></div>' +
+                            '<span style="background:' + couleur[0] + ';color:' + couleur[1] + ';padding:5px 9px;border-radius:9px;font-size:11px;font-weight:800;white-space:nowrap;">' + echapperHtmlMGI(statut) + '</span></div>';
+                    }).join('');
+                }
+            }
             const incidents = db._getStore('incidents').filter(i => {
                 const matchIdentite = (utilisateurEmail && i.locataireEmail && normaliserTexte(i.locataireEmail) === normaliserTexte(utilisateurEmail)) ||
                     normaliserTexte(i.locataire) === nomNormLoc;
