@@ -4033,7 +4033,9 @@
                 });
             };
             const logementsDansFil = new Set(msgs.map(m => normaliserTexte(m.logementKey || cleLogement(m.logementAdresse, m.logementLot))).filter(Boolean));
-            const montrerLogement = logementsDansFil.size > 1;
+            // Dans l'espace locataire, masquer le libellé du lot au-dessus des bulles.
+            // Les métadonnées logement restent enregistrées pour le rattachement au contrat.
+            const montrerLogement = id !== 'loc-msg-thread' && logementsDansFil.size > 1;
             msgs.sort((a,b) => timestampEnMillisecondes(valeurTimestampClient(a)) - timestampEnMillisecondes(valeurTimestampClient(b))).forEach(m => {
                 const estAuteur = m.auteurEmail && utilisateurEmail
                     ? normaliserTexte(m.auteurEmail) === normaliserTexte(utilisateurEmail)
