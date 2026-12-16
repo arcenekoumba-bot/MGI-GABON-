@@ -2554,7 +2554,7 @@
             if(!contratNom || !locataireEmailPaiement) return alert('Le contrat sélectionné est introuvable ou ne correspond plus à ce locataire. Actualisez la page puis réessayez.');
             await db.collection("paiements").add({
                 nomLocataire: nom, locataireEmail: locataireEmailPaiement,
-                contratId: contratNom.id,
+                contratId: contratNom.id || contratNom._id || contratId,
                 lot: lot, adresse: adresse,
                 dateVersement: date, montant: parseInt(montant),
                 echeance: echeance,
@@ -4929,7 +4929,10 @@
                 });
             }
             if(valLoc !== 'tous') {
-                filtered = filtered.filter(p => normaliserTexte(p.nomLocataire) === normaliserTexte(valLoc));
+                filtered = filtered.filter(p =>
+                    normaliserTexte(p.locataireEmail || '') === normaliserTexte(valLoc) ||
+                    normaliserTexte(p.nomLocataire || '') === normaliserTexte(valLoc)
+                );
             }
 
             genererTableauSuiviDynamique(filtered);
