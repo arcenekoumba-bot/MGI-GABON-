@@ -1267,12 +1267,18 @@
                         <div class="form-grid">
                             <div>
                                 <label>Sélectionner Locataire</label>
-                                <select id="p-nom-select" onchange="const v=JSON.parse(this.value||'{}'); document.getElementById('p-nom').value = v.nom||''; document.getElementById('p-lot').value = v.lot||''; document.getElementById('p-adresse').value = v.adresse||'';">
+                                <select id="p-nom-select" onchange="selectionnerLocatairePaiement(this.value)">
                                     <option value="">-- Choisir un locataire --</option>
                                 </select>
                                 <input type="hidden" id="p-nom">
+                                <input type="hidden" id="p-email">
+                                <label style="display:block;margin-top:10px;">Logement concerné par ce paiement</label>
+                                <select id="p-logement-select" onchange="selectionnerLogementPaiement(this.value)" disabled>
+                                    <option value="">-- Choisir d'abord un locataire --</option>
+                                </select>
                                 <input type="hidden" id="p-lot">
                                 <input type="hidden" id="p-adresse">
+                                <input type="hidden" id="p-contrat-id">
                             </div>
                             <div><label>Date de Paiement</label><input type="date" id="p-date"></div>
                             <div><label>Montant (FCFA)</label><input type="number" id="p-montant" placeholder="Ex: 150000"></div>
@@ -2391,52 +2397,59 @@
 
         // GESTION LOCATAIRES
         function actualiserSelectsLocataires(contratsListe) {
-            // Peut recevoir directement une liste de contrats à jour (venant d'un
-            // onSnapshot déjà déclenché) pour éviter le cache local, qui peut ne pas
-            // encore être synchronisé juste après le login ou une validation.
             const contrats = contratsListe || db._getStore('contrats');
-            // Une ligne par résidence : un même locataire peut louer plusieurs biens,
-            // on les distingue donc par nom + adresse + lot (pas seulement par nom/email).
+            // Une seule entrée par locataire, avec la liste de ses logements.
             const map = new Map();
             contrats.forEach(c => {
-                const key = (c.locataireEmail || c.locataire || '').toLowerCase() + '|' + (c.adresse || '') + '|' + (c.lot || '');
-                if(!map.has(key)) map.set(key, { nom: c.locataire, email: c.locataireEmail || '', adresse: c.adresse || '', lot: c.lot || '' });
+                const email = (c.locataireEmail || '').trim();
+                const nom = (c.locataire || c.locataireNom || email || 'Locataire').trim();
+                const key = normaliserTexte(email || nom);
+                if(!map.has(key)) map.set(key, { nom, email, contrats: [] });
+                const item = map.get(key);
+                const contratId = c.id || c._id || '';
+                const logementKey = (c.lot || '') + '|' + (c.adresse || '');
+                if(!item.contrats.some(x => x.contratId === contratId && contratId || x.logementKey === logementKey)) {
+                    item.contrats.push({
+                        contratId, lot: c.lot || '', adresse: c.adresse || '',
+                        logementKey, loyer: Number(c.loyer || c.montantLoyer || 0)
+                    });
+                }
             });
             const locataires = [...map.values()];
-
-            function libelle(l) {
-                const lieu = [l.lot, l.adresse].filter(Boolean).join(' — ');
-                return l.nom + (lieu ? ' (' + lieu + ')' : '');
-            }
-
             const pSelect = document.getElementById('p-nom-select');
             const qSelect = document.getElementById('q-nom-select');
 
+            function logementsCourts(l) {
+                return l.contrats.map(c => c.lot || c.adresse || 'Logement').filter(Boolean);
+            }
             if(pSelect) {
                 const valeurActuelle = pSelect.value;
                 let opts = '<option value="">-- Choisir un locataire --</option>';
-                // La valeur transporte maintenant nom + lot/adresse (JSON), pour que
-                // le paiement enregistré soit rattaché à la BONNE résidence quand un
-                // même locataire loue plusieurs biens chez ce bailleur.
                 locataires.forEach(l => {
-                    const val = JSON.stringify({ nom: l.nom, lot: l.lot, adresse: l.adresse });
-                    opts += `<option value='${val}'>${libelle(l)}</option>`;
+                    const val = JSON.stringify({ nom: l.nom, email: l.email });
+                    const logements = logementsCourts(l);
+                    const suffixe = logements.length > 1
+                        ? ' — ' + logements.length + ' logements (' + logements.join(', ') + ')'
+                        : (logements.length === 1 ? ' — ' + logements[0] : '');
+                    opts += `<option value='${val}'>${l.nom}${suffixe}</option>`;
                 });
                 pSelect.innerHTML = opts;
                 if(valeurActuelle && [...pSelect.options].some(o => o.value === valeurActuelle)) pSelect.value = valeurActuelle;
+                if(pSelect.value) selectionnerLocatairePaiement(pSelect.value);
             }
             if(qSelect) {
                 const valeurActuelle = qSelect.value;
                 let opts = '<option value="">-- Choisir un locataire --</option>';
                 locataires.forEach(l => {
-                    const val = JSON.stringify({ nom: l.nom, email: l.email, adresse: l.adresse });
-                    opts += `<option value='${val}'>${libelle(l)}</option>`;
+                    const val = JSON.stringify({ nom: l.nom, email: l.email, adresse: l.contrats[0]?.adresse || '' });
+                    const logements = logementsCourts(l);
+                    const suffixe = logements.length > 1 ? ' — ' + logements.length + ' logements' : (logements[0] ? ' — ' + logements[0] : '');
+                    opts += `<option value='${val}'>${l.nom}${suffixe}</option>`;
                 });
                 qSelect.innerHTML = opts;
                 if(valeurActuelle && [...qSelect.options].some(o => o.value === valeurActuelle)) qSelect.value = valeurActuelle;
             }
 
-            // Filtres de la vue "Suivi des paiements" (Lot/Immeuble, Locataire)
             const filtreLot = document.getElementById('global-filter');
             const filtreLoc = document.getElementById('filter-locataire');
             if(filtreLot) {
@@ -2450,17 +2463,79 @@
             if(filtreLoc) {
                 const valeurActuelle = filtreLoc.value;
                 let opts = '<option value="tous">Tous les locataires</option>';
-                locataires.forEach(l => opts += `<option value="${l.nom}">${libelle(l)}</option>`);
+                locataires.forEach(l => opts += `<option value="${l.email || l.nom}">${l.nom}</option>`);
                 filtreLoc.innerHTML = opts;
                 if(valeurActuelle && [...filtreLoc.options].some(o => o.value === valeurActuelle)) filtreLoc.value = valeurActuelle;
             }
         }
 
+        window.selectionnerLocatairePaiement = function(val) {
+            const logementSelect = document.getElementById('p-logement-select');
+            const nomInput = document.getElementById('p-nom');
+            const emailInput = document.getElementById('p-email');
+            const lotInput = document.getElementById('p-lot');
+            const adresseInput = document.getElementById('p-adresse');
+            const contratInput = document.getElementById('p-contrat-id');
+            if(!val) {
+                if(nomInput) nomInput.value = '';
+                if(emailInput) emailInput.value = '';
+                if(lotInput) lotInput.value = '';
+                if(adresseInput) adresseInput.value = '';
+                if(contratInput) contratInput.value = '';
+                if(logementSelect) { logementSelect.innerHTML = '<option value="">-- Choisir d\'abord un locataire --</option>'; logementSelect.disabled = true; }
+                return;
+            }
+            let locataire;
+            try { locataire = JSON.parse(val); } catch(e) { return; }
+            if(nomInput) nomInput.value = locataire.nom || '';
+            if(emailInput) emailInput.value = locataire.email || '';
+            const contrats = db._getStore('contrats').filter(c =>
+                normaliserTexte(c.locataireEmail || c.locataire || '') === normaliserTexte(locataire.email || locataire.nom)
+            );
+            if(!logementSelect) return;
+            logementSelect.innerHTML = '<option value="">-- Choisir le logement concerné --</option>';
+            contrats.forEach(c => {
+                const contratId = c.id || c._id || '';
+                const data = { contratId, lot: c.lot || '', adresse: c.adresse || '' };
+                const label = [data.lot, data.adresse].filter(Boolean).join(' — ') || 'Logement sans libellé';
+                logementSelect.appendChild(new Option(label, JSON.stringify(data)));
+            });
+            logementSelect.disabled = contrats.length === 0;
+            if(contrats.length === 1) {
+                logementSelect.selectedIndex = 1;
+                selectionnerLogementPaiement(logementSelect.value);
+            } else {
+                selectionnerLogementPaiement('');
+            }
+        };
+
+        window.selectionnerLogementPaiement = function(val) {
+            const lotInput = document.getElementById('p-lot');
+            const adresseInput = document.getElementById('p-adresse');
+            const contratInput = document.getElementById('p-contrat-id');
+            if(!val) {
+                if(lotInput) lotInput.value = '';
+                if(adresseInput) adresseInput.value = '';
+                if(contratInput) contratInput.value = '';
+                return;
+            }
+            try {
+                const data = JSON.parse(val);
+                if(lotInput) lotInput.value = data.lot || '';
+                if(adresseInput) adresseInput.value = data.adresse || '';
+                if(contratInput) contratInput.value = data.contratId || '';
+            } catch(e) {
+                console.error('Sélection du logement invalide', e);
+            }
+        };
+
         // BUSINESS LOGIC
         window.ajouterLignePaiement = async function() {
             const nom = document.getElementById('p-nom').value;
+            const email = document.getElementById('p-email') ? document.getElementById('p-email').value : '';
             const lot = document.getElementById('p-lot') ? document.getElementById('p-lot').value : '';
             const adresse = document.getElementById('p-adresse') ? document.getElementById('p-adresse').value : '';
+            const contratId = document.getElementById('p-contrat-id') ? document.getElementById('p-contrat-id').value : '';
             const date = document.getElementById('p-date').value;
             const montant = document.getElementById('p-montant').value;
             const echeance = document.getElementById('p-echeance').value;
@@ -2470,12 +2545,13 @@
             // paiement au bon logement, indispensable si ce locataire loue plusieurs
             // biens chez toi. On retombe sur une correspondance par nom seul si aucune
             // résidence n'a été précisée (ancien comportement, toujours valable).
+            if(!contratId) return alert('Choisissez précisément le logement concerné par ce paiement.');
             const contratNom = db._getStore('contrats').find(c =>
-                normaliserTexte(c.locataire) === normaliserTexte(nom) &&
-                (!lot && !adresse || ((c.lot||'') === lot && (c.adresse||'') === adresse))
-            ) || db._getStore('contrats').find(c => normaliserTexte(c.locataire) === normaliserTexte(nom));
-            const locataireEmailPaiement = contratNom ? (contratNom.locataireEmail || '') : '';
-            if(!contratNom || !contratNom.id || !locataireEmailPaiement) return alert('Aucun contrat actif ne correspond à ce locataire et à ce logement.');
+                (c.id || c._id || '') === contratId &&
+                normaliserTexte(c.locataireEmail || c.locataire || '') === normaliserTexte(email || nom)
+            );
+            const locataireEmailPaiement = contratNom ? (contratNom.locataireEmail || email || '') : '';
+            if(!contratNom || !locataireEmailPaiement) return alert('Le contrat sélectionné est introuvable ou ne correspond plus à ce locataire. Actualisez la page puis réessayez.');
             await db.collection("paiements").add({
                 nomLocataire: nom, locataireEmail: locataireEmailPaiement,
                 contratId: contratNom.id,
