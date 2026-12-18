@@ -80,8 +80,11 @@ async function uploadWithRetry(
 }
 
 function json(data: unknown, status = 200, origin: string | null = null): Response {
+  // Ne jamais transmettre un statut Storage invalide (ex. 0 lors d'une erreur réseau)
+  // au constructeur Response, ce qui masque l'erreur initiale par une RangeError.
+  const safeStatus = Number.isInteger(status) && status >= 200 && status <= 599 ? status : 500;
   return new Response(JSON.stringify(data), {
-    status,
+    status: safeStatus,
     headers: { ...corsHeadersFor(origin), 'Content-Type': 'application/json; charset=utf-8' },
   });
 }
