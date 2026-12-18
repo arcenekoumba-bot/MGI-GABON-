@@ -64,7 +64,8 @@ async function uploadWithRetry(
 ) {
   // The object path is tied to a single Firestore document ID. Retrying with
   // upsert=true makes a timeout retry idempotent instead of creating duplicates.
-  let result = await storage.upload(path, file, { contentType: mimeType, upsert: false });
+  // Même chemin à chaque tentative : upsert rend l'envoi répétable si la réponse réseau s'est perdue.
+  let result = await storage.upload(path, file, { contentType: mimeType, upsert: true });
   if (!result.error) return result;
 
   if (!isTransientStorageError(result.error)) {
