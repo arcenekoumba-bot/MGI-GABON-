@@ -59,16 +59,27 @@
     form.append('body', JSON.stringify(body || {}));
     if (file) form.append('file', file, file.name);
 
-    let response;
-    try {
-      response = await fetch(CONFIG.functionUrl, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-        body: form
-      });
-    } catch (error) {
-      console.error('MGI Storage network error:', error);
-      throw new Error('Connexion instable pendant le transfert. Vérifiez votre réseau puis réessayez. Si le transfert a été interrompu, vérifiez d’abord que le document n’apparaît pas déjà dans votre coffre-fort.');
+    let response = null;
+    let networkError = null;
+    // Réessayer avec le même chemin/documentId : l'upload côté serveur est idempotent.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        response = await fetch(CONFIG.functionUrl, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` },
+          body: form
+        });
+        networkError = null;
+        break;
+      } catch (error) {
+        networkError = error;
+        console.warn('MGI Storage network retry', attempt + 1, error);
+        if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 1200 * (attempt + 1)));
+      }
+    }
+    if (!response) {
+      console.error('MGI Storage network error after retries:', networkError);
+      throw new Error('Le transfert n’a pas pu joindre le serveur après plusieurs tentatives. Vérifiez votre réseau et la présence du fichier dans le coffre avant de recommencer.');
     }
     const result = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(result.error || (response.status >= 500
