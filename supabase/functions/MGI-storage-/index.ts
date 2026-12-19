@@ -226,10 +226,12 @@ Deno.serve(async (req: Request) => {
   if (req.method !== 'POST') return json({ error: 'Méthode non autorisée.' }, 405, origin);
 
   try {
-    diagnosticStage = 'firebase-authentication';\n    const user = await authenticate(req);
+    diagnosticStage = 'firebase-authentication';
+    const user = await authenticate(req);
     let form: FormData;
     try {
-      diagnosticStage = 'multipart-form-parsing';\n      form = await req.formData();
+      diagnosticStage = 'multipart-form-parsing';
+      form = await req.formData();
     } catch {
       throw new HttpError(400, 'Formulaire invalide.');
     }
@@ -241,7 +243,8 @@ Deno.serve(async (req: Request) => {
       throw new HttpError(400, 'Paramètres invalides.');
     }
 
-    const action = String(form.get('action') || '');\n    diagnosticStage = `action-${action || 'missing'}`;
+    const action = String(form.get('action') || '');
+    diagnosticStage = `action-${action || 'missing'}`;
     if (action === 'sharedUrl') {
       const result = await createSharedUrl(user, body.documentId, body.expiresIn);
       return json(result, 200, origin);
@@ -251,9 +254,11 @@ Deno.serve(async (req: Request) => {
       throw new HttpError(400, 'Action inconnue.');
     }
 
-    diagnosticStage = 'path-validation';\n    const path = cleanPath(body.path);
+    diagnosticStage = 'path-validation';
+    const path = cleanPath(body.path);
     if (!ownsPath(path, user.uid)) throw new HttpError(403, 'Accès refusé à ce document.');
-    diagnosticStage = 'supabase-storage-client-init';\n    const storage = getStorage();
+    diagnosticStage = 'supabase-storage-client-init';
+    const storage = getStorage();
 
     if (action === 'upload') {
       const file = form.get('file');
@@ -261,18 +266,21 @@ Deno.serve(async (req: Request) => {
       if (file.size <= 0 || file.size > MAX_BYTES) throw new HttpError(400, 'Fichier trop volumineux (5 Mo maximum).');
       const mimeType = await sniffMimeType(file);
       if (file.type && file.type !== mimeType) throw new HttpError(400, 'Le type MIME déclaré ne correspond pas au contenu du fichier.');
-      diagnosticStage = 'storage-upload';\n      await uploadWithRetry(storage, path, file, mimeType);
+      diagnosticStage = 'storage-upload';
+      await uploadWithRetry(storage, path, file, mimeType);
       return json({ ok: true, path, size: file.size, mimeType }, 200, origin);
     }
 
     if (action === 'signedUrl') {
       const seconds = requestedExpiry(body.expiresIn);
-      diagnosticStage = 'storage-signed-url';\n      const { data, error } = await storage.createSignedUrl(path, seconds);
+      diagnosticStage = 'storage-signed-url';
+      const { data, error } = await storage.createSignedUrl(path, seconds);
       if (error || !data?.signedUrl) throw new HttpError(404, 'Fichier introuvable ou indisponible.');
       return json({ ok: true, path, signedUrl: data.signedUrl, expiresIn: seconds }, origin);
     }
 
-    diagnosticStage = 'storage-delete';\n    const { error } = await storage.remove([path]);
+    diagnosticStage = 'storage-delete';
+    const { error } = await storage.remove([path]);
     if (error) throw new HttpError(400, error.message);
     return json({ ok: true, path }, origin);
   } catch (error) {
