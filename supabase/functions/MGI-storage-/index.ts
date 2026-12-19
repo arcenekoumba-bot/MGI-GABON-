@@ -250,7 +250,7 @@ Deno.serve(async (req: Request) => {
       return json(result, 200, origin);
     }
 
-    if (!['upload', 'signedUrl', 'delete'].includes(action)) {
+    if (!['upload', 'uploadUrl', 'signedUrl', 'delete'].includes(action)) {
       throw new HttpError(400, 'Action inconnue.');
     }
 
@@ -259,6 +259,23 @@ Deno.serve(async (req: Request) => {
     if (!ownsPath(path, user.uid)) throw new HttpError(403, 'Accès refusé à ce document.');
     diagnosticStage = 'supabase-storage-client-init';
     const storage = getStorage();
+
+    if (action === 'uploadUrl') {
+      if (!Number.isFinite(Number(body.size)) || Number(body.size) <= 0 || Number(body.size) > MAX_BYTES) {
+        throw new HttpError(400, 'Fichier trop volumineux (5 Mo maximum).');
+      }
+      const mimeType = String(body.mimeType || '');
+      if (!['application/pdf', 'image/jpeg', 'image/png'].includes(mimeType)) {
+        throw new HttpError(400, 'Format refusé. Utilisez un PDF, un JPG ou un PNG.');
+      }
+      diagnosticStage = 'storage-create-signed-upload-url';
+      const { data, error } = await storage.createSignedUploadUrl(path, { upsert: true });
+      if (error || !data?.signedUrl || !data?.token) {
+        console.error('MGI signed upload URL error:', error);
+        throw new HttpError(503, 'Impossible de préparer le transfert sécurisé.');
+      }
+      return json({ ok: true, path, signedUrl: data.signedUrl, token: data.token }, 200, origin);
+    }
 
     if (action === 'upload') {
       const file = form.get('file');
