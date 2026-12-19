@@ -4516,10 +4516,7 @@
                 const currentUser = firebase.auth().currentUser;
                 if(!currentUser || data.proprietaireUid !== currentUser.uid) return alert('Accès refusé à ce document.');
                 if(data.fournisseurStockage !== 'supabase' || !data.cheminObjet) return alert('Ce fichier ancien ne possède pas de lien de téléchargement sécurisé.');
-                const result = await MGIStorage.signedUrl(data.cheminObjet, 300);
-                const response = await fetch(result.signedUrl);
-                if(!response.ok) throw new Error('Le téléchargement a échoué. Réessayez.');
-                const blob = await response.blob();
+                const blob = await MGIStorage.download(data.cheminObjet);
                 const objectUrl = URL.createObjectURL(blob);
                 const lien = document.createElement('a');
                 lien.href = objectUrl;
