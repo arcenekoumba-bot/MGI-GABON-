@@ -4503,8 +4503,15 @@
                 if(data.fournisseurStockage !== 'supabase' || !data.cheminObjet) {
                     return alert('Ce document ancien doit être régénéré ou migré avant téléchargement.');
                 }
-                const result = await MGIStorage.signedUrl(data.cheminObjet, 300);
-                window.open(result.signedUrl, '_blank', 'noopener');
+                const blob = await MGIStorage.download(data.cheminObjet);
+                const objectUrl = URL.createObjectURL(blob);
+                const lien = document.createElement('a');
+                lien.href = objectUrl;
+                lien.download = String(data.nom || 'document').replace(/[\\/:*?"<>|]/g, '_');
+                document.body.appendChild(lien);
+                lien.click();
+                lien.remove();
+                setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
             } catch(error) { alert(error.message || 'Téléchargement impossible.'); }
         };
 
