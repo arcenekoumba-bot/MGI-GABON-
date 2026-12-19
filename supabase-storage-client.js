@@ -98,12 +98,48 @@
       const path = pathFor(uid, category, documentId, file.name);
       uploadInProgress = true;
       try {
-        return await call('upload', {
+        const body = {
           path,
           mimeType: file.type,
           size: file.size,
           originalName: file.name
-        }, file);
+        };
+        // La fonction Edge authentifie l'utilisateur et crée un lien d'upload
+        // temporaire. Le binaire part ensuite directement vers Supabase Storage.
+        const signed = await call('uploadUrl', body);
+        if (!signed || !signed.signedUrl) {
+          throw new Error('Supabase n’a pas fourni de lien d’envoi temporaire.');
+        }
+        let uploadResponse = null;
+        let uploadError = null;
+        for (let attempt = 0; attempt < 3; attempt++) {
+          try {
+            uploadResponse = await fetch(signed.signedUrl, {
+              method: 'PUT',
+              headers: {
+                'Content-Type': file.type,
+                'x-upsert': 'true'
+              },
+              body: file
+            });
+            uploadError = null;
+            break;
+          } catch (error) {
+            uploadError = error;
+            console.warn('MGI direct Storage upload retry', attempt + 1, error);
+            if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 1200 * (attempt + 1)));
+          }
+        }
+        if (!uploadResponse) {
+          console.error('MGI direct Storage upload failed:', uploadError);
+          throw new Error('Le stockage direct n’a pas répondu après plusieurs tentatives. Vérifiez votre connexion puis réessayez.');
+        }
+        if (!uploadResponse.ok) {
+          const detail = await uploadResponse.text().catch(() => '');
+          console.error('MGI direct Storage HTTP error:', uploadResponse.status, detail);
+          throw new Error('Supabase Storage a refusé le fichier (HTTP ' + uploadResponse.status + ').');
+        }
+        return { ok: true, path, size: file.size, mimeType: file.type };
       } finally {
         uploadInProgress = false;
       }
