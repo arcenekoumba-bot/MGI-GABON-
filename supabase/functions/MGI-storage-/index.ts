@@ -288,6 +288,27 @@ Deno.serve(async (req: Request) => {
       return json({ ok: true, path, size: file.size, mimeType }, 200, origin);
     }
 
+    if (action === 'download') {
+      diagnosticStage = 'storage-download';
+      const { data, error } = await storage.download(path);
+      if (error || !data) {
+        console.error('MGI Storage download error:', error);
+        throw new HttpError(404, 'Fichier introuvable ou téléchargement indisponible.');
+      }
+      const extension = path.split('.').pop()?.toLowerCase() || '';
+      const mimeType = extension === 'pdf' ? 'application/pdf' : extension === 'png' ? 'image/png' : 'image/jpeg';
+      const safeName = path.split('/').pop() || 'document';
+      return new Response(data, {
+        status: 200,
+        headers: {
+          ...corsHeadersFor(origin),
+          'Content-Type': mimeType,
+          'Content-Disposition': `attachment; filename="${safeName.replace(/["\\\\]/g, '_')}"`,
+          'Cache-Control': 'private, no-store',
+        },
+      });
+    }
+
     if (action === 'signedUrl') {
       const seconds = requestedExpiry(body.expiresIn);
       diagnosticStage = 'storage-signed-url';
