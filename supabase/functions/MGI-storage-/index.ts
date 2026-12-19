@@ -228,22 +228,26 @@ Deno.serve(async (req: Request) => {
   try {
     diagnosticStage = 'firebase-authentication';
     const user = await authenticate(req);
-    let form: FormData;
-    try {
-      diagnosticStage = 'multipart-form-parsing';
-      form = await req.formData();
-    } catch {
-      throw new HttpError(400, 'Formulaire invalide.');
-    }
-
+    let action = '';
     let body: Record<string, unknown>;
     try {
-      body = JSON.parse(String(form.get('body') || '{}')) as Record<string, unknown>;
-    } catch {
-      throw new HttpError(400, 'Paramètres invalides.');
+      diagnosticStage = 'request-body-parsing';
+      const contentType = req.headers.get('content-type') || '';
+      if (contentType.includes('application/json')) {
+        const payload = await req.json() as Record<string, unknown>;
+        action = String(payload.action || '');
+        body = (payload.body && typeof payload.body === 'object')
+          ? payload.body as Record<string, unknown>
+          : {};
+      } else {
+        const form = await req.formData();
+        action = String(form.get('action') || '');
+        body = JSON.parse(String(form.get('body') || '{}')) as Record<string, unknown>;
+      }
+    } catch (error) {
+      console.error('MGI request body parse error:', error);
+      throw new HttpError(400, 'Corps de requête invalide (JSON ou formulaire attendu).');
     }
-
-    const action = String(form.get('action') || '');
     diagnosticStage = `action-${action || 'missing'}`;
     if (action === 'sharedUrl') {
       const result = await createSharedUrl(user, body.documentId, body.expiresIn);
