@@ -144,6 +144,27 @@
         uploadInProgress = false;
       }
     },
+    async download(path) {
+      if (!String(path || '').startsWith('users/')) throw new Error('Chemin de fichier invalide.');
+      requireConfig();
+      const token = await firebaseToken();
+      let response;
+      try {
+        response = await fetch(CONFIG.functionUrl, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'download', body: { path } })
+        });
+      } catch (error) {
+        console.error('MGI download request network error:', error);
+        throw new Error('Connexion au serveur de téléchargement impossible. Vérifiez votre réseau puis réessayez.');
+      }
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({}));
+        throw new Error(result.error || `Échec du téléchargement (HTTP ${response.status}).`);
+      }
+      return await response.blob();
+    },
     async signedUrl(path, expiresIn = 300) {
       if (!String(path || '').startsWith('users/')) throw new Error('Chemin de fichier invalide.');
       return call('signedUrl', { path, expiresIn });
