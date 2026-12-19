@@ -254,7 +254,7 @@ Deno.serve(async (req: Request) => {
       return json(result, 200, origin);
     }
 
-    if (!['upload', 'uploadUrl', 'signedUrl', 'delete'].includes(action)) {
+    if (!['upload', 'uploadUrl', 'download', 'signedUrl', 'delete'].includes(action)) {
       throw new HttpError(400, 'Action inconnue.');
     }
 
