@@ -2424,16 +2424,14 @@
             }
             if(pSelect) {
                 const valeurActuelle = pSelect.value;
-                let opts = '<option value="">-- Choisir un locataire --</option>';
+                pSelect.replaceChildren(new Option('-- Choisir un locataire --', ''));
                 locataires.forEach(l => {
-                    const val = JSON.stringify({ nom: l.nom, email: l.email });
                     const logements = logementsCourts(l);
                     const suffixe = logements.length > 1
                         ? ' — ' + logements.length + ' logements (' + logements.join(', ') + ')'
                         : (logements.length === 1 ? ' — ' + logements[0] : '');
-                    opts += `<option value='${val}'>${l.nom}${suffixe}</option>`;
+                    pSelect.add(new Option(l.nom + suffixe, JSON.stringify({ nom: l.nom, email: l.email })));
                 });
-                pSelect.innerHTML = opts;
                 if(valeurActuelle && [...pSelect.options].some(o => o.value === valeurActuelle)) pSelect.value = valeurActuelle;
                 if(pSelect.value) selectionnerLocatairePaiement(pSelect.value);
             }
@@ -2489,9 +2487,23 @@
             try { locataire = JSON.parse(val); } catch(e) { return; }
             if(nomInput) nomInput.value = locataire.nom || '';
             if(emailInput) emailInput.value = locataire.email || '';
-            const contrats = db._getStore('contrats').filter(c =>
-                normaliserTexte(c.locataireEmail || c.locataire || '') === normaliserTexte(locataire.email || locataire.nom)
-            );
+            const identiteEmail = normaliserTexte(locataire.email || '');
+            const identiteNom = normaliserTexte(locataire.nom || '');
+            const contratsTous = db._getStore('contrats') || [];
+            // Match robustly by email first, then by the tenant name when legacy contracts
+            // have a missing/different email field. This prevents the property selector
+            // from remaining empty for landlords managing several properties.
+            let contrats = contratsTous.filter(c => {
+                const emailContrat = normaliserTexte(c.locataireEmail || c.emailLocataire || '');
+                return identiteEmail && emailContrat && emailContrat === identiteEmail;
+            });
+            if(!contrats.length) {
+                contrats = contratsTous.filter(c => {
+                    const nomsContrat = [c.locataire, c.locataireNom, c.nomLocataire, c.locataireEmail]
+                        .map(v => normaliserTexte(v || '')).filter(Boolean);
+                    return identiteNom && nomsContrat.includes(identiteNom);
+                });
+            }
             if(!logementSelect) return;
             logementSelect.innerHTML = '<option value="">-- Choisir le logement concerné --</option>';
             contrats.forEach(c => {
