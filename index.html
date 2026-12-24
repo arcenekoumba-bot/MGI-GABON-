@@ -33,10 +33,10 @@
         };
         firebase.initializeApp(firebaseConfig);
         // App Check avec reCAPTCHA Enterprise.
-        // Mis en veille : la clé et l'enregistrement Firebase restent en place,
-        // mais l'activation est repoussée le temps d'avoir un réseau stable pour
-        // valider la génération du jeton (voir notes du 8 sept.).
-        const APP_CHECK_ENABLED = false;
+        // App Check activé côté client. Laisser Firestore/Storage en mode observation
+        // dans la console Firebase pendant les tests; ne pas activer l'application obligatoire
+        // (enforcement) avant d'avoir confirmé la génération des jetons sur les appareils réels.
+        const APP_CHECK_ENABLED = true;
         const APP_CHECK_SITE_KEY = '6LfAPq4tAAAAAHneTMTeZU29du_I1vq7Y0s16Tfa';
         if (APP_CHECK_ENABLED && APP_CHECK_SITE_KEY && firebase.appCheck) {
             try {
