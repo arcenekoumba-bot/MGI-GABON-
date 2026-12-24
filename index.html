@@ -36,8 +36,8 @@
         // App Check activé côté client. Laisser Firestore/Storage en mode observation
         // dans la console Firebase pendant les tests; ne pas activer l'application obligatoire
         // (enforcement) avant d'avoir confirmé la génération des jetons sur les appareils réels.
-        const APP_CHECK_ENABLED = false;
-        const APP_CHECK_SITE_KEY = '6LfAPq4tAAAAAHneTMTeZU29du_I1vq7Y0s16Tfa';
+        const APP_CHECK_ENABLED = true;
+        const APP_CHECK_SITE_KEY = '6LeDQIAuAAAAAH0j2OqErbHZpRtIPjKIyuasAm1q';
         if (APP_CHECK_ENABLED && APP_CHECK_SITE_KEY && firebase.appCheck) {
             try {
                 firebase.appCheck().activate(
