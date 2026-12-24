@@ -2402,6 +2402,8 @@
             const map = new Map();
             contrats.forEach(c => {
                 const email = (c.locataireEmail || '').trim();
+                // Ne jamais proposer le compte bailleur comme son propre destinataire.
+                if(email && normaliserTexte(email) === normaliserTexte(utilisateurEmail)) return;
                 const nom = (c.locataire || c.locataireNom || email || 'Locataire').trim();
                 const key = normaliserTexte(email || nom);
                 if(!map.has(key)) map.set(key, { nom, email, contrats: [] });
@@ -3953,6 +3955,8 @@
                 const nouveauxRecus = [];
                 snap.forEach(doc => {
                     const m = { _docId: doc.id, ...doc.data() };
+                    // Ignore les conversations de test où le bailleur est aussi le locataire.
+                    if(m.locataireEmail && normaliserTexte(m.locataireEmail) === normaliserTexte(utilisateurEmail)) return;
                     if(_mgiMessageNotificationReady && !m.lu && m.auteurEmail && normaliserTexte(m.auteurEmail) !== normaliserTexte(utilisateurEmail)) nouveauxRecus.push(m);
                     db._cache.messages = db._cache.messages || [];
                     db._cache.messages = db._cache.messages.filter(c => String(c.id || c._docId) !== String(doc.id));
