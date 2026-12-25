@@ -2295,14 +2295,16 @@
                         codeErreur.includes('network-request-failed') ||
                         /offline|client is offline|network error|failed to fetch/i.test(messageErreur);
                     let messageUtilisateur;
+                    const codeAffiche = (err && err.code) ? String(err.code) : 'code inconnu';
+                    const detailAffiche = (err && err.message) ? String(err.message).slice(0, 180) : 'pas de détail fourni';
                     if (horsLigne) {
-                        messageUtilisateur = 'La lecture du profil a échoué pour une raison réseau. Vérifiez la connexion puis réessayez.';
+                        messageUtilisateur = 'Échec de lecture Firestore. Code : ' + codeAffiche + '. Détail : ' + detailAffiche;
                     } else if (codeErreur.includes('permission-denied') || /app check|attestation|permission denied/i.test(messageErreur)) {
-                        messageUtilisateur = 'Firestore a refusé l’accès au profil. Vérifiez App Check (jeton valide) et les règles Firestore. Code : ' + (err.code || 'permission-denied');
+                        messageUtilisateur = 'Firestore a refusé l’accès au profil. Vérifiez App Check et les règles Firestore. Code : ' + codeAffiche + '. Détail : ' + detailAffiche;
                     } else if (codeErreur.includes('unauthenticated')) {
-                        messageUtilisateur = 'La session Firebase n’est pas reconnue pour lire le profil. Reconnectez-vous. Code : ' + (err.code || 'unauthenticated');
+                        messageUtilisateur = 'La session Firebase n’est pas reconnue pour lire le profil. Reconnectez-vous. Code : ' + codeAffiche + '. Détail : ' + detailAffiche;
                     } else {
-                        messageUtilisateur = 'Impossible de charger le profil depuis Firestore. Code : ' + (err && err.code ? err.code : 'inconnu') + '. Réessayez et consultez la console pour le détail.';
+                        messageUtilisateur = 'Impossible de charger le profil Firestore. Code : ' + codeAffiche + '. Détail : ' + detailAffiche;
                     }
                     afficherMessage('auth-message', messageUtilisateur);
                 }
