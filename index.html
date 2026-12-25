@@ -2283,13 +2283,28 @@
                         document.getElementById('modal-profil').classList.add('show');
                     }
                 } catch(err) {
-                    console.error('Erreur après connexion :', err);
-                    const horsLigne = !navigator.onLine || (err && (
-                        err.code === 'unavailable' || /offline|client is offline|network/i.test(err.message || '')
-                    ));
-                    afficherMessage('auth-message', horsLigne
-                        ? 'Firebase est momentanément hors connexion. Vérifiez votre réseau, désactivez temporairement le mode économie de données, puis réessayez.'
-                        : 'Impossible de charger votre profil. Réessayez dans quelques instants.');
+                    console.error('Erreur de lecture du profil Firestore après connexion Firebase Auth :', {
+                        code: err && err.code,
+                        message: err && err.message,
+                        name: err && err.name
+                    });
+                    const codeErreur = String((err && err.code) || '').toLowerCase();
+                    const messageErreur = String((err && err.message) || '').toLowerCase();
+                    const horsLigne = !navigator.onLine ||
+                        codeErreur.includes('unavailable') ||
+                        codeErreur.includes('network-request-failed') ||
+                        /offline|client is offline|network error|failed to fetch/i.test(messageErreur);
+                    let messageUtilisateur;
+                    if (horsLigne) {
+                        messageUtilisateur = 'La lecture du profil a échoué pour une raison réseau. Vérifiez la connexion puis réessayez.';
+                    } else if (codeErreur.includes('permission-denied') || /app check|attestation|permission denied/i.test(messageErreur)) {
+                        messageUtilisateur = 'Firestore a refusé l’accès au profil. Vérifiez App Check (jeton valide) et les règles Firestore. Code : ' + (err.code || 'permission-denied');
+                    } else if (codeErreur.includes('unauthenticated')) {
+                        messageUtilisateur = 'La session Firebase n’est pas reconnue pour lire le profil. Reconnectez-vous. Code : ' + (err.code || 'unauthenticated');
+                    } else {
+                        messageUtilisateur = 'Impossible de charger le profil depuis Firestore. Code : ' + (err && err.code ? err.code : 'inconnu') + '. Réessayez et consultez la console pour le détail.';
+                    }
+                    afficherMessage('auth-message', messageUtilisateur);
                 }
             }
         });
