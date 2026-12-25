@@ -2237,14 +2237,19 @@
             let derniereErreur = null;
             for(let tentative = 0; tentative < 3; tentative++) {
                 try {
-                    if(tentative > 0 && navigator.onLine && db.enableNetwork) {
-                        await db.enableNetwork();
-                    }
+                    // Firebase Auth peut être connecté alors que le canal réseau
+                    // Firestore est resté désactivé après une ancienne erreur.
+                    // Réactiver explicitement Firestore avant chaque lecture.
+                    if (db.enableNetwork) await db.enableNetwork();
                     return await db.collection("users").doc(uid).get();
                 } catch(err) {
                     derniereErreur = err;
+                    console.warn('Lecture profil Firestore, tentative ' + (tentative + 1) + ' :', {
+                        code: err && err.code,
+                        message: err && err.message
+                    });
                     if(tentative < 2) {
-                        await new Promise(resolve => setTimeout(resolve, 800 * (tentative + 1)));
+                        await new Promise(resolve => setTimeout(resolve, 1000 * (tentative + 1)));
                     }
                 }
             }
