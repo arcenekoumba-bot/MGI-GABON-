@@ -1,0 +1,34 @@
+name: Firestore Security Rules Tests
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'firestore.rules'
+      - 'tests/firestore-rules/**'
+      - '.github/workflows/firestore-rules-tests.yml'
+  pull_request:
+    paths:
+      - 'firestore.rules'
+      - 'tests/firestore-rules/**'
+      - '.github/workflows/firestore-rules-tests.yml'
+
+jobs:
+  firestore-rules:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Set up Java for Firebase Emulator
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Install rule test dependencies
+        run: npm ci --prefix tests/firestore-rules
+      - name: Run Firestore rules tests in emulator
+        run: npx --yes firebase-tools emulators:exec --only firestore --project demo-mgi-security "npm --prefix tests/firestore-rules test"
