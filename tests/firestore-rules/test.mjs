@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
-import { collection, doc, getDoc, getDocs, query, where, setDoc, updateDoc, addDoc } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, query, where, setDoc, updateDoc, addDoc, deleteDoc } from 'firebase/firestore';
 
 const projectId = 'demo-mgi-security';
 const env = await initializeTestEnvironment({
@@ -39,12 +39,29 @@ try {
       statut: 'Ouvert', bailleurEmail: landlord.email, locataireEmail: tenant.email,
       contratId: contractId, locataireUid: tenantUid,
     });
+    await setDoc(doc(db, 'notifications', 'notifTenant'), { uidDestinataire: tenantUid, lu: false, titre: 'Test' });
+    await setDoc(doc(db, 'users', tenantUid), { email: tenant.email, role: 'locataire', nom: 'Locataire Test' });
   });
 
   const bdb = env.authenticatedContext(landlordUid, landlord).firestore();
   const tdb = env.authenticatedContext(tenantUid, tenant).firestore();
   const odb = env.authenticatedContext(outsiderUid, outsider).firestore();
   const udb = env.authenticatedContext(unverifiedUid, unverified).firestore();
+
+  // Profils : accès individuel et rôle protégé contre l'auto-promotion.
+  await assertSucceeds(getDoc(doc(tdb, 'users', tenantUid)));
+  await assertFails(getDoc(doc(odb, 'users', tenantUid)));
+  await assertSucceeds(updateDoc(doc(tdb, 'users', tenantUid), { nom: 'Nom modifié' }));
+  await assertFails(updateDoc(doc(tdb, 'users', tenantUid), { role: 'admin' }));
+  await assertFails(setDoc(doc(odb, 'users', outsiderUid), { email: outsider.email, role: 'admin' }));
+
+  // Notifications : seul le destinataire peut lire et marquer comme lu.
+  await assertSucceeds(getDoc(doc(tdb, 'notifications', 'notifTenant')));
+  await assertFails(getDoc(doc(odb, 'notifications', 'notifTenant')));
+  await assertFails(addDoc(collection(tdb, 'notifications'), { uidDestinataire: tenantUid, lu: false }));
+  await assertSucceeds(updateDoc(doc(tdb, 'notifications', 'notifTenant'), { lu: true }));
+  await assertFails(updateDoc(doc(tdb, 'notifications', 'notifTenant'), { titre: 'Falsifié' }));
+  await assertFails(deleteDoc(doc(odb, 'notifications', 'notifTenant')));
 
   await assertSucceeds(getDoc(doc(tdb, 'contrats', contractId)));
   await assertFails(getDoc(doc(odb, 'contrats', contractId)));
