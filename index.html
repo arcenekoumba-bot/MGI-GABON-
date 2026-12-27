@@ -2065,26 +2065,28 @@
         };
 
         db._saveStore = function(collection, newArray) {
-            const oldArray = db._cache[collection] || [];
-            const oldIds = {};
-            oldArray.forEach(function(d) { oldIds[d.id] = true; });
-            const newIds = {};
-            newArray.forEach(function(d) { newIds[d.id] = true; });
-
+            // Le cache est alimenté par des requêtes filtrées (bailleurEmail /
+            // locataireEmail) : il ne contient PAS toute la collection. Ne jamais
+            // supprimer les documents absents de newArray, cela pourrait effacer
+            // les données d'autres utilisateurs ou des documents non chargés.
             const batch = db.batch();
-            oldArray.forEach(function(d) {
-                if (!newIds[d.id]) batch.delete(db.collection(collection).doc(String(d.id)));
-            });
             newArray.forEach(function(d) {
                 const copy = Object.assign({}, d);
                 const id = copy.id;
                 delete copy.id;
-                batch.set(db.collection(collection).doc(String(id)), copy);
+                if(id !== undefined && id !== null && String(id) !== '') {
+                    batch.set(db.collection(collection).doc(String(id)), copy, { merge: true });
+                }
             });
-            batch.commit().catch(function(err) {
+            batch.commit().then(function() {
+                console.info('Enregistrement Firestore confirmé (' + collection + ').');
+            }).catch(function(err) {
                 console.error('Erreur d\'enregistrement Firestore (' + collection + ') :', err);
+                if(typeof afficherMessage === 'function') {
+                    afficherMessage('auth-message', 'Enregistrement impossible. Vérifiez la connexion et réessayez.');
+                }
             });
-            // Mise à jour immédiate du cache local pour garder un comportement synchrone
+            // Cache optimiste pour l'interface; la confirmation serveur est distincte.
             db._cache[collection] = newArray;
         };
 
