@@ -27,7 +27,7 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
+          java-version: 21
       - name: Install rule test dependencies
         run: npm ci --prefix tests/firestore-rules
       - name: Run Firestore rules tests in emulator
