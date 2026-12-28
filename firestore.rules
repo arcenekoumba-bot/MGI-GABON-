@@ -143,9 +143,9 @@ service cloud.firestore {
         )
         && request.resource.data.signatureLocataire is string
         && request.resource.data.signatureBailleur is string;
-      // Un contrat final est immuable depuis le navigateur.
-      allow update: if false;
-      allow delete: if signedIn() && resource.data.bailleurEmail == myEmail();
+      // Un contrat signé est un historique juridique : aucune modification
+      // ni suppression directe depuis le navigateur n'est autorisée.
+      allow update, delete: if false;
     }
 
     match /contratsEnAttente/{documentId} {
@@ -194,8 +194,10 @@ service cloud.firestore {
           request.resource.data.bailleurEmail,
           request.resource.data.locataireEmail
         );
-      allow update: if false;
-      allow delete: if signedIn() && resource.data.bailleurEmail == myEmail();
+      // Une quittance émise doit rester traçable et ne peut pas être effacée
+      // directement par le client. Une procédure serveur contrôlée pourra gérer
+      // les corrections/annulations avec journal d'audit.
+      allow update, delete: if false;
     }
 
     match /incidents/{documentId} {
