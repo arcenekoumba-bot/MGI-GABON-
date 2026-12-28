@@ -182,7 +182,8 @@ service cloud.firestore {
         && resource.data.bailleurEmail == myEmail()
         && participantsUnchanged()
         && changedOnly(['statut', 'modifieLe']);
-      allow delete: if signedIn() && resource.data.bailleurEmail == myEmail();
+      // Un paiement enregistré reste dans l'historique : pas de suppression directe.
+      allow delete: if false;
     }
 
     match /quittances/{documentId} {
@@ -218,7 +219,8 @@ service cloud.firestore {
           || (resource.data.locataireEmail == myEmail()
             && changedOnly(['archive', 'dateArchivageLocataire', 'modifieLe']))
         );
-      allow delete: if signedIn() && resource.data.bailleurEmail == myEmail();
+      // Un incident doit rester traçable ; clôture/archivage via statut.
+      allow delete: if false;
     }
 
     match /documentsLocataire/{documentId} {
