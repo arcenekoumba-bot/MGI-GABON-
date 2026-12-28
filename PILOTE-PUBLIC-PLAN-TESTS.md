@@ -40,3 +40,13 @@ Préparation d'un pilote contrôlé. Ne pas annoncer encore une ouverture commer
 - Politique de confidentialité, conditions d'utilisation, support et traitement des données publiés.
 - Contrôle des coûts Firebase/Cloudflare/Supabase et alertes de budget en place.
 - Test pilote sans incident critique non résolu.
+
+## Tests spécifiques au coffre Supabase (Edge Function MGI-storage-)
+- [ ] Vérifier dans Supabase que la version active de la fonction correspond au code GitHub après déploiement.
+- [ ] Sans jeton Firebase, refuser upload, téléchargement, lien signé, partage et suppression (401).
+- [ ] Avec le jeton d'un autre compte, refuser un chemin `users/{UID-cible}/...` (403).
+- [ ] Un bailleur ne peut obtenir un lien partagé que pour un document reçu qui lui est destiné et lié à un contrat valide.
+- [ ] Un locataire ne peut pas supprimer un fichier rangé dans les catégories contrats, quittances ou incidents via l'action `delete`.
+- [ ] Vérifier qu'un lien signé expire, que le fichier reste privé et qu'aucun URL public permanent n'est enregistré dans Firestore.
+- [ ] Après un timeout d'upload, vérifier le fichier dans le coffre avant une nouvelle tentative pour éviter une fausse confirmation ou un doublon.
+- [ ] Tester upload/download/suppression d'un document personnel de test et vérifier les erreurs réseau sur Android.
