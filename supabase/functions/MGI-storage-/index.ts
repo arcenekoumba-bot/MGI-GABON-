@@ -230,6 +230,7 @@ Deno.serve(async (req: Request) => {
     const user = await authenticate(req);
     let action = '';
     let body: Record<string, unknown>;
+    let uploadedFile: File | null = null;
     try {
       diagnosticStage = 'request-body-parsing';
       const contentType = req.headers.get('content-type') || '';
@@ -243,6 +244,8 @@ Deno.serve(async (req: Request) => {
         const form = await req.formData();
         action = String(form.get('action') || '');
         body = JSON.parse(String(form.get('body') || '{}')) as Record<string, unknown>;
+        const candidate = form.get('file');
+        if (candidate instanceof File) uploadedFile = candidate;
       }
     } catch (error) {
       console.error('MGI request body parse error:', error);
@@ -282,7 +285,7 @@ Deno.serve(async (req: Request) => {
     }
 
     if (action === 'upload') {
-      const file = form.get('file');
+      const file = uploadedFile;
       if (!(file instanceof File)) throw new HttpError(400, 'Fichier manquant.');
       if (file.size <= 0 || file.size > MAX_BYTES) throw new HttpError(400, 'Fichier trop volumineux (5 Mo maximum).');
       const mimeType = await sniffMimeType(file);
