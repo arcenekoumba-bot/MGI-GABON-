@@ -39,6 +39,10 @@ try {
       statut: 'Ouvert', bailleurEmail: landlord.email, locataireEmail: tenant.email,
       contratId: contractId, locataireUid: tenantUid,
     });
+    await setDoc(doc(db, 'quittances', 'receipt123'), {
+      bailleurEmail: landlord.email, locataireEmail: tenant.email, contratId: contractId,
+      montant: 1000, reference: 'TEST-RECEIPT-123',
+    });
     await setDoc(doc(db, 'notifications', 'notifTenant'), { uidDestinataire: tenantUid, lu: false, titre: 'Test' });
     await setDoc(doc(db, 'users', tenantUid), { email: tenant.email, role: 'locataire', nom: 'Locataire Test' });
   });
@@ -65,6 +69,12 @@ try {
 
   await assertSucceeds(getDoc(doc(tdb, 'contrats', contractId)));
   await assertFails(getDoc(doc(odb, 'contrats', contractId)));
+  // Les contrats définitifs sont des archives immuables : aucun participant ne les efface.
+  await assertFails(deleteDoc(doc(bdb, 'contrats', contractId)));
+  await assertFails(deleteDoc(doc(tdb, 'contrats', contractId)));
+  // Une quittance émise reste traçable et ne peut être supprimée par le bailleur.
+  await assertSucceeds(getDoc(doc(bdb, 'quittances', 'receipt123')));
+  await assertFails(deleteDoc(doc(bdb, 'quittances', 'receipt123')));
   await assertFails(getDoc(doc(udb, 'contrats', contractId)));
 
   await assertSucceeds(setDoc(doc(tdb, 'contrats', 'accepted456'), {
