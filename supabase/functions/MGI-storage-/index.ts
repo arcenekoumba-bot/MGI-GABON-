@@ -321,6 +321,12 @@ Deno.serve(async (req: Request) => {
       return json({ ok: true, path, signedUrl: data.signedUrl, expiresIn: seconds }, origin);
     }
 
+    // La suppression physique est réservée au coffre personnel. Les fichiers
+    // rattachés aux contrats, quittances ou incidents doivent rester traçables.
+    diagnosticStage = 'storage-delete-path-policy';
+    if (!/^users\\/[A-Za-z0-9_-]{10,150}\\/personnels\\/[A-Za-z0-9_-]{1,80}\\/[A-Za-z0-9._-]{1,120}$/.test(path)) {
+      throw new HttpError(403, 'La suppression est réservée aux documents personnels. Les pièces liées aux contrats, quittances ou incidents doivent rester conservées.');
+    }
     diagnosticStage = 'storage-delete';
     const { error } = await storage.remove([path]);
     if (error) throw new HttpError(400, error.message);
