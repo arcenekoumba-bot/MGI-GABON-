@@ -1541,11 +1541,12 @@
 
                         <!-- Formulaire ajout immeuble -->
                         <div id="form-immeuble" style="display:none; background:#f0f9ff; border:1px solid #bae6fd; border-radius:10px; padding:16px; margin-bottom:16px;">
-                            <h4 style="margin:0 0 12px; color:#0369a1;">Nouvel immeuble / logement</h4>
+                            <h4 style="margin:0 0 12px; color:#0369a1;">Nouvelle résidence</h4>
+                            <p style="font-size:13px;color:#64748b;margin:0 0 12px;">Créez une résidence ou un immeuble à une adresse différente. Vous pourrez ensuite ajouter ses logements individuellement.</p>
                             <div class="form-grid">
                                 <div><label>Nom de l'immeuble</label><input type="text" id="imm-nom" placeholder="Ex: Résidence Les Cocotiers"></div>
                                 <div><label>Adresse</label><input type="text" id="imm-adresse" placeholder="Ex: Quartier Akébé, Libreville"></div>
-                                <div><label>Nombre de logements</label><input type="number" id="imm-nb-logements" placeholder="Ex: 8" min="1"></div>
+                                <div><label>Nombre de logements à créer maintenant</label><input type="number" id="imm-nb-logements" placeholder="Ex: 4 (facultatif)" min="1"></div>
                                 <div><label>Type</label>
                                     <select id="imm-type">
                                         <option>Immeuble résidentiel</option>
@@ -1556,7 +1557,7 @@
                                     </select>
                                 </div>
                             </div>
-                            <button class="btn-main btn-success" onclick="ajouterImmeuble()" style="margin-top:10px;">Enregistrer l'immeuble</button>
+                            <button class="btn-main btn-success" onclick="ajouterImmeuble()" style="margin-top:10px;">Créer la résidence</button>
                         </div>
 
                         <!-- Liste des immeubles -->
@@ -5484,6 +5485,33 @@
             initialiserSelectBienContrat();
         };
 
+        window.ajouterLogementImmeuble = async function(immeubleId) {
+            const immeuble = db._getStore('immeubles').find(i =>
+                (i.id === immeubleId || i._id === immeubleId) && i.bailleurEmail === utilisateurEmail
+            );
+            if(!immeuble) return alert("Résidence introuvable ou accès refusé.");
+            const logements = Array.isArray(immeuble.logements) ? immeuble.logements : [];
+            const prochainNum = logements.reduce((max, l) => Math.max(max, Number(l.num) || 0), 0) + 1;
+            const designation = prompt("Nom ou numéro du nouveau logement (ex. Appartement " + prochainNum + ", Studio B) :", "Logement " + prochainNum);
+            if(designation === null) return;
+            const nomLogement = designation.trim();
+            if(!nomLogement) return alert("Veuillez saisir un nom ou numéro de logement.");
+            const nouveau = {
+                id: (immeuble.id || immeuble._id) + "__" + prochainNum,
+                num: prochainNum,
+                designation: nomLogement,
+                statut: "Libre",
+                locataire: "",
+                loyer: 0
+            };
+            logements.push(nouveau);
+            const ref = db.collection('immeubles').doc(immeuble.id || immeuble._id);
+            await ref.update({ logements: logements, nbLogements: logements.length });
+            afficherImmeubles();
+            initialiserSelectBienContrat();
+            alert("Logement ajouté à la résidence " + immeuble.nom + " !");
+        };
+
         function afficherImmeubles() {
             const div = document.getElementById('immeubles-liste');
             if(!div) return;
@@ -5509,6 +5537,7 @@
                     <div class="immeuble-header">
                         <div>
                             <div class="immeuble-title">🏢 ${imm.nom}</div>
+                            <button class="btn-main" style="margin-top:8px;padding:7px 12px;font-size:12px;" onclick="ajouterLogementImmeuble('${imm.id || imm._id}')">＋ Ajouter un logement à cette résidence</button>
                             <div style="font-size:13px;color:#64748b;margin-top:3px;">📍 ${imm.adresse} · ${imm.type}</div>
                         </div>
                         <div style="text-align:right;">
@@ -5520,7 +5549,7 @@
                         ${logementsEnrichhis.map(l => `
                         <div class="logement-row">
                             <div>
-                                <div style="font-weight:600;font-size:13px;">Logement ${l.num}</div>
+                                <div style="font-weight:600;font-size:13px;">${l.designation || ('Logement ' + l.num)}</div>
                                 <div style="font-size:12px;color:#64748b;margin-top:2px;">${l.locataire || 'Disponible'}</div>
                                 ${l.loyer ? `<div style="font-size:12px;color:#059669;">${l.loyer.toLocaleString('fr-FR')} FCFA</div>` : ''}
                             </div>
