@@ -4610,10 +4610,8 @@
 
             const collections = [
                 { nom: 'contratsEnAttente', label: 'Contrats en attente de signature', champsAffiches: c => `${c.locataire||'?'} — ${c.adresse||c.lot||'?'} (${c.dateSoumission||''})` },
-                { nom: 'contrats', label: 'Contrats validés', champsAffiches: c => `${c.locataire||'?'} — ${c.adresse||c.lot||'?'} (${c.dateSignature||''})` },
                 { nom: 'paiements', label: 'Paiements enregistrés', champsAffiches: c => `${c.nomLocataire||'?'} — ${(c.montant||0).toLocaleString('fr-FR')} FCFA (${c.dateVersement||''})` },
-                { nom: 'incidents', label: 'Incidents signalés', champsAffiches: c => `${c.locataireNom||'?'} — ${c.element||'?'} (${c.dateSignalement||''})` },
-                { nom: 'quittances', label: 'Quittances émises', champsAffiches: c => `${c.locataire||'?'} — ${c.mois||''} (${c.dateEmission||''})` }
+                { nom: 'incidents', label: 'Incidents signalés', champsAffiches: c => `${c.locataireNom||'?'} — ${c.element||'?'} (${c.dateSignalement||''})` }
             ];
 
             let html = '';
