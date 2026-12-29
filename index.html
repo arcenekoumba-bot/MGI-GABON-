@@ -3424,15 +3424,19 @@
             sel.innerHTML = '<option value="">— Saisie manuelle ou aucun bien enregistré —</option>';
             immeubles.forEach(imm => {
                 (imm.logements || []).forEach(logement => {
-                    const logementId = String(logement.id || logement.logementId || (imm.id + '__' + logement.num));
+                    const logementId = String(logement.id || logement.logementId || ((imm.id || imm._id) + '__' + logement.num));
+                    // Les logements créés récemment portent une désignation libre (Studio B,
+                    // Appartement 3, etc.). La reprendre partout plutôt que perdre ce nom
+                    // dans le formulaire de bail et le document signé.
+                    const designation = String(logement.designation || logement.libelle || logement.nom || ('Logement ' + (logement.num || '')));
                     const value = JSON.stringify({
                         immeubleId: imm.id || imm._id || '', logementId,
                         immeuble: imm.nom || '', adresse: imm.adresse || '',
-                        lot: logement.libelle || logement.nom || String(logement.num || ''),
+                        lot: designation, logementLabel: designation,
                         lotNumero: logement.num || '', surface: logement.surface || '',
-                        pieces: logement.pieces || ''
+                        pieces: logement.pieces || '', statut: logement.statut || 'Libre'
                     });
-                    const label = (imm.nom || 'Résidence') + ' — ' + (logement.libelle || logement.nom || 'Logement ' + (logement.num || ''));
+                    const label = (imm.nom || 'Résidence') + ' — ' + designation + ' (' + (logement.statut || 'Libre') + ')';
                     sel.appendChild(new Option(label, value));
                 });
             });
@@ -3450,7 +3454,7 @@
                 set('c-logement-id', bien.logementId);
                 set('c-immeuble', bien.immeuble);
                 set('c-adresse', bien.adresse);
-                set('c-lot', bien.lot);
+                set('c-lot', bien.logementLabel || bien.lot);
                 if(bien.surface) set('c-surface', bien.surface);
                 if(bien.pieces) set('c-pieces', bien.pieces);
             } catch(err) { console.warn('Bien immobilier sélectionné illisible :', err); }
