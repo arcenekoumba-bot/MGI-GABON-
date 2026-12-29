@@ -5327,8 +5327,10 @@
         }
 
         window._incidentPhotosCache = window._incidentPhotosCache || {};
+        window._incidentPhotoKeyCounter = window._incidentPhotoKeyCounter || 0;
         function boutonPhotoIncident(photo, incidentId, index) {
-            const key = 'inc-' + incidentId + '-' + index;
+            // Clé unique par photo rendue : évite les collisions de cache au rafraîchissement.
+            const key = 'incident-photo-' + (++window._incidentPhotoKeyCounter);
             window._incidentPhotosCache[key] = photo;
             return `<button type="button" onclick="afficherPhotoIncidentKey('${key}')" title="Ouvrir la photo ${index + 1}" style="padding:0;border:0;background:none;cursor:pointer;"><img src="${photo}" alt="Photo du dommage ${index + 1}" style="width:92px;height:72px;object-fit:cover;border-radius:8px;border:1px solid #cbd5e1;background:#fff;"></button>`;
         }
@@ -5387,8 +5389,13 @@
                 document.body.appendChild(modal);
                 modal.onclick = e => { if(e.target === modal || e.target.id === 'incident-photo-close') modal.style.display='none'; };
             }
-            document.getElementById('incident-photo-large').src = photo;
-            document.getElementById('incident-photo-download').href = photo;
+            const grande = document.getElementById('incident-photo-large');
+            const telecharger = document.getElementById('incident-photo-download');
+            grande.removeAttribute('src');
+            grande.src = photo;
+            telecharger.removeAttribute('href');
+            telecharger.href = photo;
+            telecharger.download = 'photo-incident-' + new Date().toISOString().replace(/[:.]/g, '-') + '.jpg';
             modal.style.display = 'flex';
         };
 
@@ -5408,10 +5415,21 @@
         };
 
         window.archiverIncident = async function(id, archive) {
+            if(!id) return alert('Signalement introuvable.');
             try {
-                await db.collection('incidents').doc(id).update({ archive: archive, dateArchivage: archive ? new Date().toLocaleDateString('fr-FR') : '' });
+                await db.collection('incidents').doc(id).update({
+                    archive: archive,
+                    dateArchivage: archive ? new Date().toLocaleDateString('fr-FR') : '',
+                    modifieLe: firebase.firestore.FieldValue.serverTimestamp()
+                });
+                ecouterIncidentsBailleur();
                 alert(archive ? 'Incident archivé.' : 'Incident restauré.');
-            } catch(error) { alert(error.message || 'Impossible de modifier l’archivage.'); }
+            } catch(error) {
+                console.error('Archivage incident impossible :', error);
+                alert(error.code === 'permission-denied'
+                    ? 'Archivage refusé par Firestore. Vérifiez le compte bailleur associé à ce signalement.'
+                    : (error.message || 'Impossible de modifier l’archivage.'));
+            }
         };
 
         window.changerStatutIncident = async function(id, newStatut) {
