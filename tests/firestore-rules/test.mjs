@@ -101,6 +101,54 @@ try {
   await assertFails(updateDoc(doc(bdb, 'messages', msgRef.id), { locataireEmail: outsider.email }));
   await assertSucceeds(getDocs(query(collection(bdb, 'messages'), where('bailleurEmail', '==', landlord.email))));
 
+  // Listes multi-dossiers : les requêtes doivent être limitées au compte/participant.
+  // Firestore ne filtre pas les résultats selon les règles : une requête trop large échoue.
+  await env.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, 'contrats', 'contractOther'), {
+      statut: 'valide', bailleurEmail: 'autre-bailleur@example.test',
+      bailleurUid: outsiderUid, locataireEmail: 'autre-locataire@example.test',
+      locataireUid: 'otherTenantUID000000000001'
+    });
+    await setDoc(doc(db, 'incidents', 'incidentOther'), {
+      statut: 'Ouvert', bailleurEmail: 'autre-bailleur@example.test',
+      locataireEmail: 'autre-locataire@example.test',
+      contratId: 'contractOther', locataireUid: 'otherTenantUID000000000001'
+    });
+    await setDoc(doc(db, 'documentsRecusBailleur', 'documentOther'), {
+      bailleurEmail: 'autre-bailleur@example.test', locataireEmail: 'autre-locataire@example.test',
+      locataireUid: 'otherTenantUID000000000001', contratId: 'contractOther',
+      fournisseurStockage: 'firebase', cheminObjet: 'test/fichier.pdf'
+    });
+    await setDoc(doc(db, 'messages', 'messageOther'), {
+      auteurEmail: 'autre-locataire@example.test', locataireEmail: 'autre-locataire@example.test',
+      bailleurEmail: 'autre-bailleur@example.test', contratId: 'contractOther',
+      texte: 'Message privé de test', lu: false
+    });
+    await setDoc(doc(db, 'quittances', 'receiptOther'), {
+      bailleurEmail: 'autre-bailleur@example.test', locataireEmail: 'autre-locataire@example.test',
+      contratId: 'contractOther', montant: 500, reference: 'OTHER-TEST'
+    });
+  });
+
+  await assertSucceeds(getDocs(query(collection(tdb, 'contrats'), where('locataireEmail', '==', tenant.email))));
+  await assertFails(getDocs(collection(tdb, 'contrats')));
+  await assertSucceeds(getDocs(query(collection(bdb, 'contrats'), where('bailleurEmail', '==', landlord.email))));
+  await assertFails(getDocs(collection(bdb, 'contrats')));
+
+  await assertSucceeds(getDocs(query(collection(tdb, 'incidents'), where('locataireEmail', '==', tenant.email))));
+  await assertFails(getDocs(collection(tdb, 'incidents')));
+  await assertSucceeds(getDocs(query(collection(bdb, 'incidents'), where('bailleurEmail', '==', landlord.email))));
+  await assertFails(getDocs(collection(bdb, 'incidents')));
+
+  await assertSucceeds(getDocs(query(collection(bdb, 'documentsRecusBailleur'), where('bailleurEmail', '==', landlord.email))));
+  await assertFails(getDocs(collection(bdb, 'documentsRecusBailleur')));
+  await assertSucceeds(getDocs(query(collection(tdb, 'messages'), where('locataireEmail', '==', tenant.email))));
+  await assertFails(getDocs(collection(tdb, 'messages')));
+  await assertSucceeds(getDocs(query(collection(bdb, 'quittances'), where('bailleurEmail', '==', landlord.email))));
+  await assertFails(getDocs(collection(bdb, 'quittances')));
+
+
   await assertSucceeds(addDoc(collection(tdb, 'paiements'), {
     bailleurEmail: landlord.email, locataireEmail: tenant.email, contratId: contractId,
     origine: 'mobile_money_locataire', statut: 'En attente', montant: 1000,
