@@ -155,6 +155,36 @@ function stringField(doc: Record<string, any> | null, name: string): string {
   return typeof value === 'string' ? value : '';
 }
 
+async function verifyDocumentOwnership(user: AuthenticatedUser, path: string) {
+  const parts = path.split('/');
+  const category = parts[2];
+  const documentId = parts[3];
+
+  // Les téléchargements actuels concernent les documents personnels et reçus.
+  // Refuser les autres catégories tant que leur fiche Firestore de référence
+  // n'est pas définie explicitement.
+  if (category !== 'personnels') {
+    throw new HttpError(403, 'Accès refusé : document non rattaché à une fiche vérifiable.');
+  }
+
+  const [personalDoc, receivedDoc] = await Promise.all([
+    firestoreDocument(user, 'documentsPersonnels', documentId),
+    firestoreDocument(user, 'documentsRecusBailleur', documentId),
+  ]);
+
+  const personalPath = stringField(personalDoc, 'cheminObjet');
+  const personalOwner = stringField(personalDoc, 'proprietaireUid');
+  const receivedPath = stringField(receivedDoc, 'cheminObjet');
+  const receivedTenant = stringField(receivedDoc, 'locataireUid');
+
+  const isPersonalOwner = !!personalDoc && personalPath === path && personalOwner === user.uid;
+  const isReceivedDocumentOwner = !!receivedDoc && receivedPath === path && receivedTenant === user.uid;
+
+  if (!isPersonalOwner && !isReceivedDocumentOwner) {
+    throw new HttpError(403, 'Accès refusé : ce fichier ne correspond pas à un document appartenant à votre compte.');
+  }
+}
+
 function requestedExpiry(value: unknown): number {
   const number = Number(value);
   if (!Number.isFinite(number)) return 300;
@@ -264,6 +294,10 @@ Deno.serve(async (req: Request) => {
     diagnosticStage = 'path-validation';
     const path = cleanPath(body.path);
     if (!ownsPath(path, user.uid)) throw new HttpError(403, 'Accès refusé à ce document.');
+    if (action === 'download' || action === 'signedUrl') {
+      diagnosticStage = 'firestore-document-ownership-check';
+      await verifyDocumentOwnership(user, path);
+    }
     diagnosticStage = 'supabase-storage-client-init';
     const storage = getStorage();
 
