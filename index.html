@@ -5986,7 +5986,9 @@
                         const bv = b.dateCreation && b.dateCreation.toMillis ? b.dateCreation.toMillis() : 0;
                         return bv - av;
                     });
-                    afficherNotificationsFirestore(_notificationsFirestoreCache);
+                    if(_notificationsFirestoreCache.length) afficherNotificationsFirestore(_notificationsFirestoreCache);
+                    else if(roleActuel === 'bailleur') initialiserNotificationsBailleur();
+                    else initialiserNotificationsLocataire();
                 }, error => {
                     console.error('Erreur de synchronisation des notifications :', error);
                 });
@@ -6024,7 +6026,7 @@
 
         function initialiserNotificationsBailleur() {
             // Source officielle : Firestore. Les anciennes notifications locales ne sont plus rendues.
-            if(typeof afficherNotificationsFirestore === 'function') { afficherNotificationsFirestore(_notificationsFirestoreCache); return; }
+            if(_notificationsFirestoreCache.length) { afficherNotificationsFirestore(_notificationsFirestoreCache); return; }
             const email = normaliserTexte(utilisateurEmail);
             const evenements = [];
             const dateEvent = d => d.dateEmission || d.dateEnvoi || d.dateSoumission || d.dateSignature || d.timestampClient || d.timestamp || d.date || '';
@@ -6062,6 +6064,9 @@
             });
             evenements.sort((a,b) => String(b.date).localeCompare(String(a.date)));
             const lus = JSON.parse(localStorage.getItem('mgi_notifs_bai_lus_' + utilisateurEmail) || '{}');
+            const nbIncidentsNonLus = evenements.filter(n => n.cle.startsWith('incident-') && !lus[n.cle]).length;
+            const badgeIncidents = document.getElementById('badge-incidents-bai');
+            if(badgeIncidents) { badgeIncidents.style.display = nbIncidentsNonLus ? 'inline-block' : 'none'; badgeIncidents.innerText = nbIncidentsNonLus; }
             const div = document.getElementById('bai-notifs-liste');
             if(!div) return;
             let nbNonLus = 0;
@@ -6105,7 +6110,7 @@
 
         function initialiserNotificationsLocataire() {
             // Source officielle : Firestore. Les anciennes notifications locales ne sont plus rendues.
-            if(typeof afficherNotificationsFirestore === 'function') { afficherNotificationsFirestore(_notificationsFirestoreCache); return; }
+            if(_notificationsFirestoreCache.length) { afficherNotificationsFirestore(_notificationsFirestoreCache); return; }
             const nomNormLoc = normaliserTexte(utilisateurNom);
             const docs = db._getStore('documentsLocataire').filter(d =>
                 (utilisateurEmail && d.locataireEmail && normaliserTexte(d.locataireEmail) === normaliserTexte(utilisateurEmail)) ||
@@ -6118,6 +6123,9 @@
             const notifications = docs.concat(messagesLoc).sort((a,b) => String(b.dateEmission||'').localeCompare(String(a.dateEmission||'')));
 
             const lus = JSON.parse(localStorage.getItem('mgi_notifs_lus_' + utilisateurEmail) || '{}');
+            const nbDocumentsNonLus = notifications.filter(d => ['quittance','contrat','document_partage'].includes(d.type) && !lus[(d._notifId ? 'message_' + d._notifId : d.type + '_' + d.dateEmission + '_' + (d.mois||d.element||''))]).length;
+            const badgeDocuments = document.getElementById('badge-documents-loc');
+            if(badgeDocuments) { badgeDocuments.style.display = nbDocumentsNonLus ? 'inline-block' : 'none'; badgeDocuments.innerText = nbDocumentsNonLus; }
             const div = document.getElementById('loc-notifs-liste');
             if(!div) return;
 
