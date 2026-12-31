@@ -1203,7 +1203,7 @@
                     <button class="sidebar-link" onclick="showTab('box-multilogement', this)">🏢 Mes Immeubles</button>
                     <button class="sidebar-link" onclick="showTab('box-quittance', this)">📄 Générer Quittance</button>
                     <button class="sidebar-link" onclick="showTab('box-bail', this)">📜 Contrat de Bail <span id="badge-contrats-attente" style="display:none;background:#f59e0b;color:#fff;border-radius:10px;padding:1px 7px;font-size:11px;font-weight:700;margin-left:6px;">0</span></button>
-                    <button class="sidebar-link" onclick="showTab('box-incident-admin', this)">🛠 Gestion Incidents</button>
+                    <button class="sidebar-link" onclick="showTab('box-incident-admin', this)">🛠 Gestion Incidents <span id="badge-incidents-bai" style="display:none;background:#ef4444;color:#fff;border-radius:10px;padding:1px 7px;font-size:11px;font-weight:700;margin-left:6px;">0</span></button>
                     <button class="sidebar-link" onclick="showTab('box-bai-notifications', this)">🔔 Notifications <span id="badge-notifs-bai" style="display:none;background:#ef4444;color:#fff;border-radius:10px;padding:1px 7px;font-size:11px;font-weight:700;margin-left:6px;">0</span></button>
                     <button class="sidebar-link" onclick="showTab('box-bibliotheque', this)">📚 Bibliothèque Globale</button>
                     <button class="sidebar-link" onclick="showTab('box-bai-documents-personnels', this)">🔒 Mon Coffre-fort</button>
@@ -1220,7 +1220,7 @@
                     <button class="sidebar-link" onclick="showTab('box-loc-historique-paiements', this)">📊 Mes Paiements</button>
                     <button class="sidebar-link" onclick="showTab('box-signalement-incident', this)">⚠️ Signaler Incident</button>
                     <button class="sidebar-link" onclick="showTab('box-loc-paiement', this)">💳 Effectuer un Paiement</button>
-                    <button class="sidebar-link" onclick="showTab('box-loc-documents', this)">📂 Mes Documents</button>
+                    <button class="sidebar-link" onclick="showTab('box-loc-documents', this)">📂 Mes Documents <span id="badge-documents-loc" style="display:none;background:#ef4444;color:#fff;border-radius:10px;padding:1px 7px;font-size:11px;font-weight:700;margin-left:6px;">0</span></button>
                     <button class="sidebar-link" onclick="showTab('box-loc-documents-personnels', this)">🔒 Coffre-fort</button>
                     <button class="sidebar-link" onclick="showTab('box-contacts', this)">👥 Contacts <span id="badge-unread-loc" style="display:none;background:#ef4444;color:#fff;border-radius:10px;padding:1px 7px;font-size:11px;font-weight:700;margin-left:6px;">0</span></button>
                     <button class="sidebar-link" onclick="showTab('box-messagerie', this)">💬 Messagerie <span id="badge-messages-loc" style="display:none;background:#ef4444;color:#fff;border-radius:10px;padding:1px 7px;font-size:11px;font-weight:700;margin-left:6px;">0</span></button>
@@ -5938,8 +5938,17 @@
             const div = document.getElementById(isBailleur ? 'bai-notifs-liste' : 'loc-notifs-liste');
             const badge = document.getElementById(isBailleur ? 'badge-notifs-bai' : 'badge-notifs-loc');
             if(!div) return;
-            const nonLues = notifications.filter(n => n.lu !== true).length;
+            const notificationsNonLues = notifications.filter(n => n.lu !== true);
+            const nonLues = notificationsNonLues.length;
             if(badge) { badge.style.display = nonLues ? 'inline-block' : 'none'; badge.innerText = nonLues; }
+            // Badges spécialisés : ils réutilisent les notifications Firestore déjà synchronisées.
+            const compterTypes = types => notificationsNonLues.filter(n => types.includes(n.type)).length;
+            const badgeIncidents = document.getElementById('badge-incidents-bai');
+            const badgeDocuments = document.getElementById('badge-documents-loc');
+            const nbIncidents = compterTypes(['incident']);
+            const nbDocuments = compterTypes(['document_recu', 'quittance', 'contrat_envoye', 'contrat_signe']);
+            if(badgeIncidents) { badgeIncidents.style.display = roleActuel === 'bailleur' && nbIncidents ? 'inline-block' : 'none'; badgeIncidents.innerText = nbIncidents; }
+            if(badgeDocuments) { badgeDocuments.style.display = roleActuel === 'locataire' && nbDocuments ? 'inline-block' : 'none'; badgeDocuments.innerText = nbDocuments; }
             if(!notifications.length) {
                 div.innerHTML = '<p style="color:#94a3b8;text-align:center;padding:30px 0;">Aucune notification pour le moment.</p>';
                 return;
