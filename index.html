@@ -1208,7 +1208,7 @@
                     <button class="sidebar-link" onclick="showTab('box-bibliotheque', this)">📚 Bibliothèque Globale</button>
                     <button class="sidebar-link" onclick="showTab('box-bai-documents-personnels', this)">🔒 Mon Coffre-fort</button>
                     <button class="sidebar-link" onclick="showTab('box-contacts', this)">👥 Contacts <span id="badge-unread-bai" style="display:none;background:#ef4444;color:#fff;border-radius:10px;padding:1px 7px;font-size:11px;font-weight:700;margin-left:6px;">0</span></button>
-                    <button class="sidebar-link" onclick="showTab('box-messagerie', this)">💬 Messagerie</button>
+                    <button class="sidebar-link" onclick="showTab('box-messagerie', this)">💬 Messagerie <span id="badge-messages-bai" style="display:none;background:#ef4444;color:#fff;border-radius:10px;padding:1px 7px;font-size:11px;font-weight:700;margin-left:6px;">0</span></button>
                     <button class="sidebar-link" onclick="showTab('admin-purge-container', this)">⚙️ Maintenance</button>
                 </div>
                 <!-- Menu Locataire -->
@@ -1223,7 +1223,7 @@
                     <button class="sidebar-link" onclick="showTab('box-loc-documents', this)">📂 Mes Documents</button>
                     <button class="sidebar-link" onclick="showTab('box-loc-documents-personnels', this)">🔒 Coffre-fort</button>
                     <button class="sidebar-link" onclick="showTab('box-contacts', this)">👥 Contacts <span id="badge-unread-loc" style="display:none;background:#ef4444;color:#fff;border-radius:10px;padding:1px 7px;font-size:11px;font-weight:700;margin-left:6px;">0</span></button>
-                    <button class="sidebar-link" onclick="showTab('box-messagerie', this)">💬 Messagerie</button>
+                    <button class="sidebar-link" onclick="showTab('box-messagerie', this)">💬 Messagerie <span id="badge-messages-loc" style="display:none;background:#ef4444;color:#fff;border-radius:10px;padding:1px 7px;font-size:11px;font-weight:700;margin-left:6px;">0</span></button>
                 </div>
             </nav>
             <div class="sidebar-footer">
@@ -5177,8 +5177,12 @@
 
             const badgeBai = document.getElementById('badge-unread-bai');
             const badgeLoc = document.getElementById('badge-unread-loc');
+            const badgeMessagesBai = document.getElementById('badge-messages-bai');
+            const badgeMessagesLoc = document.getElementById('badge-messages-loc');
             if(badgeBai) { badgeBai.style.display = totalNonLus > 0 ? 'inline-block' : 'none'; badgeBai.innerText = totalNonLus; }
             if(badgeLoc) { badgeLoc.style.display = totalNonLus > 0 ? 'inline-block' : 'none'; badgeLoc.innerText = totalNonLus; }
+            if(badgeMessagesBai) { badgeMessagesBai.style.display = totalNonLus > 0 ? 'inline-block' : 'none'; badgeMessagesBai.innerText = totalNonLus; }
+            if(badgeMessagesLoc) { badgeMessagesLoc.style.display = totalNonLus > 0 ? 'inline-block' : 'none'; badgeMessagesLoc.innerText = totalNonLus; }
         }
 
         window._rafraichirContacts = function() {
@@ -5295,8 +5299,12 @@
                 contacts.forEach(c => { total += compterNonLus(c.email, c.nom, c.logementKey); });
                 const bB = document.getElementById('badge-unread-bai');
                 const bL = document.getElementById('badge-unread-loc');
+                const bMB = document.getElementById('badge-messages-bai');
+                const bML = document.getElementById('badge-messages-loc');
                 if(bB) { bB.style.display = total > 0 ? 'inline-block' : 'none'; bB.innerText = total; }
                 if(bL) { bL.style.display = total > 0 ? 'inline-block' : 'none'; bL.innerText = total; }
+                if(bMB) { bMB.style.display = total > 0 ? 'inline-block' : 'none'; bMB.innerText = total; }
+                if(bML) { bML.style.display = total > 0 ? 'inline-block' : 'none'; bML.innerText = total; }
             }
         }, 15000);
 
