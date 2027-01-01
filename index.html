@@ -2384,6 +2384,8 @@
                 setTimeout(afficherContacts, 500);
                 marquerEnLigne();
                 ecouterMessagesBailleur();
+                // Garder le compteur incidents à jour dès la connexion, sans devoir ouvrir la page.
+                ecouterIncidentsBailleur();
                 chargerOptionsFiltre();
                 actualiserSelectsLocataires();
                 mettreAJourDestSelect();
@@ -4017,7 +4019,8 @@
                     const btn = document.createElement('button');
                     btn.className = 'bai-tenant-btn';
                     const logementLabel = c.logements.length > 1 ? c.logements.length + ' logements' : libelleLogement(c.adresse, c.lot);
-                    btn.innerHTML = `<strong>${echapperHtmlMGI(c.nom)}</strong>${c.email ? '<br><span style="font-size:11px;color:#64748b;">' + echapperHtmlMGI(c.email) + '</span>' : ''}${logementLabel ? '<br><span style="font-size:11px;color:#0f766e;">🏠 ' + echapperHtmlMGI(logementLabel) + '</span>' : ''}`;
+                    const nonLusConversation = compterNonLus(c.email, c.nom, c.logementKey || '');
+                    btn.innerHTML = `<strong>${echapperHtmlMGI(c.nom)} ${nonLusConversation ? '<span class="badge-unread" style="display:inline-block;vertical-align:middle;margin-left:5px;">' + nonLusConversation + '</span>' : ''}</strong>${c.email ? '<br><span style="font-size:11px;color:#64748b;">' + echapperHtmlMGI(c.email) + '</span>' : ''}${logementLabel ? '<br><span style="font-size:11px;color:#0f766e;">🏠 ' + echapperHtmlMGI(logementLabel) + '</span>' : ''}`;
                     btn.onclick = () => {
                         currentTenantId = c.email || c.nom;
                         window._conversationBailleurActive = { id: c.id, email: c.email, nom: c.nom, adresse: c.adresse, lot: c.lot, logementKey: c.logementKey, contratId: c.contratId };
@@ -4091,7 +4094,8 @@
             window._logementMessagerieContratId = actif ? actif.contratId : '';
             const entete = document.getElementById('loc-selected-bailleur-name');
             const bloc = document.getElementById('loc-selected-bailleur-header');
-            if(entete) entete.textContent = nom + (email ? ' (' + email + ')' : '') + (logements.length > 1 ? ' — ' + logements.length + ' logements associés' : '');
+            const nonLusBailleur = actif ? compterNonLus(email, nom, actif.key || '') : 0;
+            if(entete) entete.innerHTML = echapperHtmlMGI(nom + (email ? ' (' + email + ')' : '') + (logements.length > 1 ? ' — ' + logements.length + ' logements associés' : '')) + (nonLusBailleur ? ' <span class="badge-unread" style="display:inline-block;vertical-align:middle;margin-left:6px;">' + nonLusBailleur + '</span>' : '');
             if(bloc) bloc.style.display = actif ? 'block' : 'none';
             if(rerendre && typeof window._rendreMessagesLocataire === 'function') window._rendreMessagesLocataire();
         };
@@ -4111,6 +4115,12 @@
                 const cible = window._contactBailleurActif || {};
                 const logementKey = window._logementMessagerieActif || '';
                 const filtres = cible.email ? msgs.filter(m => messageDansConversation(m, cible.email, utilisateurEmail, nom, logementKey)) : msgs.filter(m => !logementKey || !m.logementKey || m.logementKey === logementKey);
+                const entete = document.getElementById('loc-selected-bailleur-name');
+                if(entete) {
+                    const nonLus = compterNonLus(cible.email || '', cible.nom || 'Bailleur', logementKey);
+                    const texte = (cible.nom || cible.email || 'Bailleur') + (cible.email ? ' (' + cible.email + ')' : '');
+                    entete.innerHTML = echapperHtmlMGI(texte) + (nonLus ? ' <span class="badge-unread" style="display:inline-block;vertical-align:middle;margin-left:6px;">' + nonLus + '</span>' : '');
+                }
                 afficherThread(filtres, 'loc-msg-thread');
             };
             window._rendreMessagesLocataire = rendre;
@@ -5318,9 +5328,11 @@
         // GESTION INCIDENTS avec statuts et filtres
         // ============================================================
         let _incidentFiltreActif = 'tous';
+        let _incidentsBailleurUnsubscribe = null;
 
         function ecouterIncidentsBailleur() {
-            db.collection("incidents").where("bailleurEmail","==",utilisateurEmail).onSnapshot(snap => {
+            if(_incidentsBailleurUnsubscribe) _incidentsBailleurUnsubscribe();
+            _incidentsBailleurUnsubscribe = db.collection("incidents").where("bailleurEmail","==",utilisateurEmail).onSnapshot(snap => {
                 const incidents = [];
                 snap.forEach(d => incidents.push({...d.data(), _id: d.id}));
                 incidents.sort((a,b) => (b.timestamp || b.dateSignalement || '').localeCompare(a.timestamp || a.dateSignalement || ''));
