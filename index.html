@@ -1845,6 +1845,13 @@
                     </div>
 
                     <div class="card" style="padding:15px;">
+                        <div style="margin-bottom:18px;">
+                            <label for="loc-pay-contrat-select" style="display:block;font-weight:700;margin-bottom:7px;color:var(--primary);">🏠 Logement concerné par cette demande</label>
+                            <select id="loc-pay-contrat-select" style="width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:9px;background:#fff;">
+                                <option value="">Chargement de vos contrats...</option>
+                            </select>
+                            <p style="font-size:12px;color:#64748b;margin:6px 0 0;">Vérifiez le logement et le bailleur avant d’enregistrer votre demande.</p>
+                        </div>
                         <div style="display:flex; gap:12px; margin-bottom:20px;">
                             <button type="button" id="btn-mode-airtel" class="btn-pay-mode active-pay" onclick="choisirModePaiement('Airtel Money')" style="flex:1; background:#ed1c45; color:#fff; border:3px solid #fbbf24; border-radius:10px; padding:16px 10px; font-weight:700; text-align:center; cursor:pointer;">
                                 Airtel Money<br><span style="font-weight:500; font-size:13px;">(Faites le *150#)</span>
@@ -3199,14 +3206,18 @@
             const date = new Date().toISOString().split('T')[0];
             const dateLisible = new Date().toLocaleDateString('fr-FR');
 
-            // Récupérer le bailleur lié via les contrats du locataire
-            const nomNormLoc = normaliserTexte(utilisateurNom);
-            const tousContrats = db._getStore('contrats');
-            const monContrat = tousContrats.find(c =>
-                utilisateurEmail && normaliserTexte(c.locataireEmail || '') === normaliserTexte(utilisateurEmail)
+            // Le locataire choisit explicitement le bail concerné.
+            // On revalide toujours l'appartenance du contrat avec l'e-mail du compte connecté.
+            const contratIdChoisi = document.getElementById('loc-pay-contrat-select').value;
+            if(!contratIdChoisi) return alert('Sélectionnez le logement concerné par cette demande.');
+            const emailConnecte = normaliserTexte(utilisateurEmail || '');
+            const monContrat = db._getStore('contrats').find(c =>
+                String(c.id || '') === String(contratIdChoisi) &&
+                emailConnecte &&
+                normaliserTexte(c.locataireEmail || '') === emailConnecte
             );
             const bailleurEmailLoc = monContrat ? (monContrat.bailleurEmail || '') : '';
-            if(!monContrat || !monContrat.id || !bailleurEmailLoc) return alert('Aucun contrat actif vérifié n’est associé à ce compte.');
+            if(!monContrat || !monContrat.id || !bailleurEmailLoc) return alert('Ce contrat ne correspond pas à votre compte ou ne possède pas de bailleur associé. Actualisez la page ou contactez votre bailleur.');
 
             // 1) Enregistrer une demande de paiement à confirmer (pas un paiement reçu).
             await db.collection("paiements").add({
@@ -5754,6 +5765,19 @@
             }
             const indexSelectionne = parseInt(window._contratSelectionneLocataire || '0') || 0;
             const monContrat = tousMesContrats[indexSelectionne] || tousMesContrats[0] || {};
+            const selectPaiementContrat = document.getElementById('loc-pay-contrat-select');
+            if(selectPaiementContrat) {
+                const contratsPaiement = tousMesContrats.filter(c => c.id);
+                selectPaiementContrat.innerHTML = contratsPaiement.length
+                    ? contratsPaiement.map(c => {
+                        const lieu = [c.lot, c.adresse].filter(Boolean).join(' — ') || 'Logement sans adresse';
+                        const bailleur = c.bailleur || c.bailleurEmail || 'Bailleur non renseigné';
+                        return '<option value="' + echapperHtmlMGI(String(c.id)) + '">' + echapperHtmlMGI(lieu + ' · ' + bailleur) + '</option>';
+                    }).join('')
+                    : '<option value="">Aucun contrat disponible</option>';
+                const contratSelectionne = contratsPaiement.find(c => c.id === monContrat.id) || contratsPaiement[0];
+                selectPaiementContrat.value = contratSelectionne ? String(contratSelectionne.id) : '';
+            }
             const incidentWrap = document.getElementById('incident-bailleur-wrap');
             const incidentSelect = document.getElementById('i-bailleur-select');
             if(incidentWrap && incidentSelect) {
