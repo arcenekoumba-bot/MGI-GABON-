@@ -5107,12 +5107,27 @@
 
         function compterNonLus(contactEmail, contactNom, logementKey) {
             const msgs = db._getStore('messages');
-            let lus = {};
-            try { lus = JSON.parse(localStorage.getItem('mgi_lus_' + utilisateurEmail) || '{}') || {}; } catch(e) {}
+            const emailMoi = normaliserTexte(utilisateurEmail || '');
+            const emailContact = normaliserTexte(contactEmail || '');
+            if(!emailMoi) return 0;
             return msgs.filter(m => {
-                const destinataireOk = roleActuel === 'bailleur' ? m.destinataire === 'bailleur' : m.destinataire === 'locataire';
-                return destinataireOk && !m.lu && messageCorrespondContact(m, contactEmail, contactNom, logementKey)
-                    && !lus[m.timestamp + (m.texte || '')];
+                if(m.lu === true) return false;
+                const auteur = normaliserTexte(m.auteurEmail || '');
+                if(!auteur || auteur === emailMoi) return false;
+                if(roleActuel === 'bailleur') {
+                    const destinataireOk = !m.destinataire || m.destinataire === 'bailleur';
+                    const bailleurOk = normaliserTexte(m.bailleurEmail || '') === emailMoi;
+                    const locataireOk = emailContact
+                        ? normaliserTexte(m.locataireEmail || '') === emailContact
+                        : normaliserTexte(m.locataireNom || '') === normaliserTexte(contactNom || '');
+                    return destinataireOk && bailleurOk && locataireOk;
+                }
+                const destinataireOk = !m.destinataire || m.destinataire === 'locataire';
+                const locataireOk = normaliserTexte(m.locataireEmail || '') === emailMoi;
+                const bailleurOk = emailContact
+                    ? normaliserTexte(m.bailleurEmail || '') === emailContact
+                    : normaliserTexte(m.bailleur || m.bailleurNom || '') === normaliserTexte(contactNom || '');
+                return destinataireOk && locataireOk && bailleurOk;
             }).length;
         }
 
