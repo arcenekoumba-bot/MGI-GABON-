@@ -2041,6 +2041,12 @@
                 if(collection === 'contrats' && typeof window._rafraichirContacts === 'function') window._rafraichirContacts();
                 if(collection === 'immeubles' && typeof initialiserSelectBienContrat === 'function') initialiserSelectBienContrat();
                 if(collection === 'contrats' && typeof initialiserLogementsMessagerieLocataire === 'function') initialiserLogementsMessagerieLocataire();
+                // Le cache Firestore arrive de façon asynchrone : reconstruire aussi le
+                // sélecteur de paiement dès que les contrats du locataire sont chargés.
+                if(collection === 'contrats' && typeof initialiserDashboardLocataire === 'function') {
+                    const navLocataire = document.getElementById('loc-nav');
+                    if(navLocataire && navLocataire.style.display !== 'none') initialiserDashboardLocataire();
+                }
                 if(typeof db._trigger === 'function') db._trigger(collection);
             }
             function _ecouter(champ) {
